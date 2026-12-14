@@ -15,8 +15,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
@@ -26,7 +28,13 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import com.animstudio.engine.BezierNode
+import com.animstudio.engine.DragTarget
 import com.animstudio.engine.DrawingState
+import com.animstudio.engine.FillMode
+import com.animstudio.engine.ShapeData
+import com.animstudio.engine.ShapeStyle
+import com.animstudio.engine.Shapes
 import com.animstudio.engine.StrokeData
 import com.animstudio.engine.Tool
 import com.animstudio.engine.ViewTransform
@@ -36,13 +44,15 @@ fun DrawingCanvas(
     state: DrawingState,
     view: ViewTransform,
     tool: Tool,
-    color: Color,
-    width: Float,
+    style: ShapeStyle,
+    brushWidth: Float,
+    sides: Int,
     modifier: Modifier = Modifier
 ) {
     val toolNow by rememberUpdatedState(tool)
-    val colorNow by rememberUpdatedState(color)
-    val widthNow by rememberUpdatedState(width)
+    val styleNow by rememberUpdatedState(style)
+    val widthNow by rememberUpdatedState(brushWidth)
+    val sidesNow by rememberUpdatedState(sides)
 
     Box(
         modifier = modifier
@@ -52,9 +62,36 @@ fun DrawingCanvas(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val center = Offset(size.width / 2f, size.height / 2f)
+                    val toolAtStart = toolNow
+                    val p0 = view.toCanvas(down.position, center)
                     var multi = false
+                    var target: DragTarget? = null
+                    var penAdded = false
                     state.live.clear()
-                    state.live.add(view.toCanvas(down.position, center))
+
+                    when (toolAtStart) {
+                        Tool.PENCIL, Tool.ERASER -> {
+                            state.live.add(p0)
+                        }
+                        Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.STAR -> {
+                            state.live.add(p0)
+                            state.live.add(p0)
+                        }
+                        Tool.PEN -> {
+                            state.penAdd(p0)
+                            penAdded = true
+                        }
+                        Tool.EDIT -> {
+                            val hit = state.hitTest(p0, 36f / view.scale)
+                            target = hit
+                            if (hit != null) {
+                                state.selected = hit.element
+                                state.beginEdit()
+                            } else {
+                                state.selected = -1
+                            }
+                        }
+                    }
 
                     do {
                         val event = awaitPointerEvent()
@@ -63,6 +100,10 @@ fun DrawingCanvas(
                             if (!multi) {
                                 multi = true
                                 state.live.clear()
+                                if (penAdded) {
+                                    state.penRemoveLast()
+                                    penAdded = false
+                                }
                             }
                             val zoom = event.calculateZoom()
                             val rot = event.calculateRotation()
@@ -75,21 +116,65 @@ fun DrawingCanvas(
                         } else if (!multi) {
                             val change = event.changes.firstOrNull { it.pressed }
                             if (change != null) {
-                                state.live.add(view.toCanvas(change.position, center))
+                                val p = view.toCanvas(change.position, center)
+                                when (toolAtStart) {
+                                    Tool.PENCIL, Tool.ERASER -> {
+                                        state.live.add(p)
+                                    }
+                                    Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.STAR -> {
+                                        if (state.live.size == 2) {
+                                            state.live[1] = p
+                                        }
+                                    }
+                                    Tool.PEN -> {
+                                        state.penDrag(p, 6f / view.scale)
+                                    }
+                                    Tool.EDIT -> {
+                                        val t = target
+                                        if (t != null) {
+                                            state.moveTarget(t, p, 8f / view.scale)
+                                        }
+                                    }
+                                }
                                 change.consume()
                             }
                         }
                     } while (event.changes.any { it.pressed })
 
-                    if (!multi && state.live.isNotEmpty()) {
-                        state.add(
-                            StrokeData(
-                                points = state.live.toList(),
-                                color = colorNow,
-                                width = widthNow,
-                                erase = toolNow == Tool.ERASER
-                            )
-                        )
+                    if (!multi) {
+                        when (toolAtStart) {
+                            Tool.PENCIL, Tool.ERASER -> {
+                                if (state.live.isNotEmpty()) {
+                                    state.add(
+                                        StrokeData(
+                                            points = state.live.toList(),
+                                            color = styleNow.strokeColor.copy(alpha = styleNow.opacity),
+                                            width = widthNow,
+                                            erase = toolAtStart == Tool.ERASER
+                                        )
+                                    )
+                                }
+                            }
+                            Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.STAR -> {
+                                if (state.live.size == 2) {
+                                    val nodes = shapeNodes(
+                                        toolAtStart, state.live[0], state.live[1],
+                                        sidesNow, 4f / view.scale
+                                    )
+                                    if (nodes != null) {
+                                        state.add(
+                                            ShapeData(
+                                                nodes,
+                                                toolAtStart != Tool.LINE,
+                                                safeStyle(styleNow, widthNow)
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                            Tool.PEN, Tool.EDIT -> {
+                            }
+                        }
                     }
                     state.live.clear()
                 }
@@ -112,27 +197,167 @@ fun DrawingCanvas(
                     .fillMaxSize()
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             ) {
-                state.strokes.forEach { drawStrokeData(it) }
+                state.elements.forEach { e ->
+                    when (e) {
+                        is StrokeData -> drawStrokeData(e)
+                        is ShapeData -> drawShape(e)
+                    }
+                }
+
                 if (state.live.isNotEmpty()) {
-                    drawStrokeData(
-                        StrokeData(state.live.toList(), color, width, tool == Tool.ERASER)
+                    when (tool) {
+                        Tool.PENCIL, Tool.ERASER -> {
+                            drawStrokeData(
+                                StrokeData(
+                                    state.live.toList(),
+                                    style.strokeColor.copy(alpha = style.opacity),
+                                    brushWidth,
+                                    tool == Tool.ERASER
+                                )
+                            )
+                        }
+                        Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.STAR -> {
+                            if (state.live.size == 2) {
+                                val n = shapeNodes(tool, state.live[0], state.live[1], sides, 0.5f)
+                                if (n != null) {
+                                    drawShape(ShapeData(n, tool != Tool.LINE, safeStyle(style, brushWidth)))
+                                }
+                            }
+                        }
+                        Tool.PEN, Tool.EDIT -> {
+                        }
+                    }
+                }
+
+                if (state.penNodes.size >= 2) {
+                    drawShape(
+                        ShapeData(
+                            state.penNodes.toList(),
+                            false,
+                            safeStyle(style.copy(fillMode = FillMode.NONE), brushWidth)
+                        )
                     )
+                }
+            }
+
+            Canvas(Modifier.fillMaxSize()) {
+                val unit = 1f / view.scale
+                val sel = state.elements.getOrNull(state.selected)
+                if (tool == Tool.EDIT && sel is ShapeData) {
+                    drawNodes(sel.nodes, unit)
+                }
+                if (state.penNodes.isNotEmpty()) {
+                    drawNodes(state.penNodes.toList(), unit)
                 }
             }
         }
     }
 }
 
+private fun shapeNodes(tool: Tool, a: Offset, b: Offset, sides: Int, minDist: Float): List<BezierNode>? {
+    if ((b - a).getDistance() < minDist) return null
+    return when (tool) {
+        Tool.LINE -> Shapes.line(a, b)
+        Tool.RECT -> Shapes.rect(a, b)
+        Tool.ELLIPSE -> Shapes.ellipse(a, b)
+        Tool.POLYGON -> Shapes.polygon(a, b, sides)
+        Tool.STAR -> Shapes.star(a, b, sides)
+        else -> null
+    }
+}
+
+private fun safeStyle(s: ShapeStyle, fallbackWidth: Float): ShapeStyle {
+    return if (s.strokeWidth <= 0f && s.fillMode == FillMode.NONE) s.copy(strokeWidth = fallbackWidth) else s
+}
+
 private fun DrawScope.drawStrokeData(s: StrokeData) {
     drawPath(
-        path = buildPath(s.points),
+        path = buildFreehandPath(s.points),
         color = if (s.erase) Color.Black else s.color,
         style = Stroke(width = s.width, cap = StrokeCap.Round, join = StrokeJoin.Round),
         blendMode = if (s.erase) BlendMode.Clear else BlendMode.SrcOver
     )
 }
 
-private fun buildPath(pts: List<Offset>): Path {
+private fun DrawScope.drawShape(s: ShapeData) {
+    if (s.nodes.size < 2) return
+    val path = buildShapePath(s.nodes, s.closed)
+    val st = s.style
+    if (s.closed) {
+        when (st.fillMode) {
+            FillMode.NONE -> {
+            }
+            FillMode.SOLID -> {
+                drawPath(path, st.fillColor, alpha = st.opacity)
+            }
+            FillMode.GRADIENT -> {
+                val xs = s.nodes.map { it.anchor.x }
+                val ys = s.nodes.map { it.anchor.y }
+                val brush = Brush.linearGradient(
+                    colors = listOf(st.fillColor, st.fillColor2),
+                    start = Offset(xs.min(), ys.min()),
+                    end = Offset(xs.max(), ys.max())
+                )
+                drawPath(path, brush, alpha = st.opacity)
+            }
+        }
+    }
+    if (st.strokeWidth > 0f) {
+        drawPath(
+            path,
+            st.strokeColor,
+            alpha = st.opacity,
+            style = Stroke(width = st.strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+private fun DrawScope.drawNodes(nodes: List<BezierNode>, unit: Float) {
+    val blue = Color(0xFF1E88E5)
+    nodes.forEach { n ->
+        if (n.inHandle != n.anchor) {
+            drawLine(blue, n.anchor, n.inHandle, strokeWidth = unit)
+            drawCircle(blue, radius = 4f * unit, center = n.inHandle)
+        }
+        if (n.outHandle != n.anchor) {
+            drawLine(blue, n.anchor, n.outHandle, strokeWidth = unit)
+            drawCircle(blue, radius = 4f * unit, center = n.outHandle)
+        }
+    }
+    nodes.forEach { n ->
+        val topLeft = n.anchor - Offset(5f * unit, 5f * unit)
+        val box = Size(10f * unit, 10f * unit)
+        drawRect(Color.White, topLeft = topLeft, size = box)
+        drawRect(blue, topLeft = topLeft, size = box, style = Stroke(width = 2f * unit))
+    }
+}
+
+private fun buildShapePath(nodes: List<BezierNode>, closed: Boolean): Path {
+    val path = Path()
+    path.moveTo(nodes[0].anchor.x, nodes[0].anchor.y)
+    for (i in 1 until nodes.size) {
+        val a = nodes[i - 1]
+        val b = nodes[i]
+        path.cubicTo(
+            a.outHandle.x, a.outHandle.y,
+            b.inHandle.x, b.inHandle.y,
+            b.anchor.x, b.anchor.y
+        )
+    }
+    if (closed) {
+        val a = nodes.last()
+        val b = nodes[0]
+        path.cubicTo(
+            a.outHandle.x, a.outHandle.y,
+            b.inHandle.x, b.inHandle.y,
+            b.anchor.x, b.anchor.y
+        )
+        path.close()
+    }
+    return path
+}
+
+private fun buildFreehandPath(pts: List<Offset>): Path {
     val path = Path()
     if (pts.isEmpty()) return path
     path.moveTo(pts[0].x, pts[0].y)
