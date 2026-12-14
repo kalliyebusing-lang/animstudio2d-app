@@ -19,10 +19,15 @@ class DrawingState {
     val live = mutableStateListOf<Offset>()
     val penNodes = mutableStateListOf<BezierNode>()
     val images = HashMap<Int, ImageBitmap>()
+    val imageBytes = HashMap<Int, ByteArray>()
 
     var activeId by mutableIntStateOf(-1)
     var selected by mutableIntStateOf(-1)
     var paperSize by mutableStateOf(Size(1f, 1f))
+
+    var projectName by mutableStateOf("Sem título")
+    var revision by mutableIntStateOf(0)
+    var savedRevision by mutableIntStateOf(0)
 
     var canUndo by mutableStateOf(false)
         private set
@@ -42,6 +47,9 @@ class DrawingState {
     }
 
     // ---------- Acesso ----------
+
+    val dirty: Boolean
+        get() = revision != savedRevision
 
     val active: Layer?
         get() = layers.firstOrNull { it.id == activeId }
@@ -82,6 +90,53 @@ class DrawingState {
         return out
     }
 
+    // ---------- Projeto ----------
+
+    fun snapshotDocument(): DocData = DocData(layers.toList(), activeId, nextId, nextImageId)
+
+    fun imageBytesCopy(): Map<Int, ByteArray> = HashMap(imageBytes)
+
+    fun loadDocument(
+        doc: DocData,
+        imgs: Map<Int, ImageBitmap>,
+        bytes: Map<Int, ByteArray>,
+        name: String,
+        clean: Boolean
+    ) {
+        val list = if (doc.layers.isEmpty()) {
+            listOf(Layer(id = doc.nextId.coerceAtLeast(1), name = "Camada 1", type = LayerType.VECTOR))
+        } else {
+            doc.layers
+        }
+        layers.clear()
+        layers.addAll(list)
+        val maxId = list.maxOf { it.id }
+        nextId = maxOf(doc.nextId, maxId + 1)
+        activeId = if (list.any { it.id == doc.activeId }) doc.activeId else list[0].id
+
+        images.clear()
+        images.putAll(imgs)
+        imageBytes.clear()
+        imageBytes.putAll(bytes)
+        val maxImg = if (imgs.isEmpty()) 0 else imgs.keys.max()
+        nextImageId = maxOf(doc.nextImageId, maxImg + 1)
+
+        past.clear()
+        future.clear()
+        selected = -1
+        penNodes.clear()
+        live.clear()
+        coalescing = false
+        projectName = name
+        revision += 1
+        savedRevision = if (clean) revision else -1
+        refresh()
+    }
+
+    fun newDocument() {
+        loadDocument(DocData(emptyList(), -1, 1, 1), emptyMap(), emptyMap(), "Sem título", true)
+    }
+
     // ---------- Histórico ----------
 
     private fun refresh() {
@@ -93,6 +148,7 @@ class DrawingState {
         past.add(Snap(layers.toList(), activeId))
         if (past.size > 100) past.removeAt(0)
         future.clear()
+        revision += 1
         refresh()
     }
 
@@ -104,6 +160,7 @@ class DrawingState {
         penNodes.clear()
         live.clear()
         coalescing = false
+        revision += 1
     }
 
     fun beginEdit() = snapshot()
@@ -128,7 +185,10 @@ class DrawingState {
 
     private fun replaceLayer(id: Int, f: (Layer) -> Layer) {
         val i = layers.indexOfFirst { it.id == id }
-        if (i >= 0) layers[i] = f(layers[i])
+        if (i >= 0) {
+            layers[i] = f(layers[i])
+            revision += 1
+        }
     }
 
     fun updateActive(f: (Layer) -> Layer) {
@@ -358,10 +418,11 @@ class DrawingState {
         return addLayer(LayerType.TEXT, name = text.take(20), text = text, textColor = color)
     }
 
-    fun addImageLayer(bitmap: ImageBitmap, name: String, reference: Boolean): Boolean {
+    fun addImageLayer(bitmap: ImageBitmap, bytes: ByteArray, name: String, reference: Boolean): Boolean {
         if (images.size >= MAX_IMAGES || layers.size >= MAX_LAYERS) return false
         val imgId = nextImageId++
         images[imgId] = bitmap
+        imageBytes[imgId] = bytes
         val ok = addLayer(
             if (reference) LayerType.REFERENCE else LayerType.IMAGE,
             name = name,
@@ -369,7 +430,10 @@ class DrawingState {
             opacity = if (reference) 0.4f else 1f,
             locked = reference
         )
-        if (!ok) images.remove(imgId)
+        if (!ok) {
+            images.remove(imgId)
+            imageBytes.remove(imgId)
+        }
         return ok
     }
 

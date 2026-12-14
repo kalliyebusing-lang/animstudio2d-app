@@ -7,6 +7,9 @@ import com.animstudio.engine.BezierNode
 import com.animstudio.engine.DrawingState
 import com.animstudio.engine.LayerType
 import com.animstudio.engine.NO_PARENT
+import com.animstudio.engine.ProjectCodec
+import com.animstudio.engine.ShapeData
+import com.animstudio.engine.ShapeStyle
 import com.animstudio.engine.Shapes
 import com.animstudio.engine.StrokeData
 import org.junit.Assert.assertEquals
@@ -96,5 +99,34 @@ class DrawingStateTest {
         s.paperSize = Size(10f, 10f)
         s.updateActive { it.copy(scale = 2f) }
         assertEquals(Offset(7.5f, 7.5f), s.toActiveLocal(Offset(10f, 10f)))
+    }
+
+    @Test
+    fun projetoIdaEVolta() {
+        val s = DrawingState()
+        s.addElement(StrokeData(listOf(Offset(1f, 2f), Offset(3f, 4f)), Color.Red, 5f, false))
+        s.addElement(ShapeData(Shapes.rect(Offset(0f, 0f), Offset(10f, 20f)), true, ShapeStyle()))
+        s.addLayer(LayerType.TEXT, name = "Olá", text = "Olá")
+
+        val json = ProjectCodec.encode("Teste", s.snapshotDocument())
+        val d = ProjectCodec.decode(json)
+
+        assertEquals("Teste", d.name)
+        assertEquals(2, d.doc.layers.size)
+        val tracos = d.doc.layers[0].elements
+        assertEquals(2, tracos.size)
+        assertEquals(Offset(3f, 4f), (tracos[0] as StrokeData).points[1])
+        val forma = tracos[1] as ShapeData
+        assertEquals(4, forma.nodes.size)
+        assertTrue(forma.closed)
+        assertEquals("Olá", d.doc.layers[1].text)
+
+        val t = DrawingState()
+        t.loadDocument(d.doc, emptyMap(), emptyMap(), d.name, true)
+        assertEquals(2, t.layers.size)
+        assertEquals("Teste", t.projectName)
+        assertFalse(t.dirty)
+        t.addElement(stroke())
+        assertTrue(t.dirty)
     }
 }

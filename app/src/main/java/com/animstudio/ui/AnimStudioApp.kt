@@ -1,5 +1,6 @@
 package com.animstudio.ui
 
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +46,9 @@ import com.animstudio.engine.ShapeStyle
 import com.animstudio.engine.Tool
 import com.animstudio.engine.ViewTransform
 import com.animstudio.io.ImageLoader
+import com.animstudio.io.ProjectStore
+import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlin.concurrent.thread
 
 private enum class ColorTarget { CONTORNO, PREENCHIMENTO, COR2 }
@@ -73,6 +78,8 @@ fun AnimStudioApp() {
     val state = remember { DrawingState() }
     val view = remember { ViewTransform() }
     val context = LocalContext.current
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val auto = remember { IntArray(1) { -2 } }
 
     var tool by remember { mutableStateOf(Tool.PENCIL) }
     var strokeColor by remember { mutableStateOf(Color.Black) }
@@ -86,21 +93,112 @@ fun AnimStudioApp() {
     var colorTarget by remember { mutableStateOf(ColorTarget.CONTORNO) }
     var panelOpen by remember { mutableStateOf(true) }
     var layersOpen by remember { mutableStateOf(false) }
+    var projectOpen by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var dialogMode by remember { mutableIntStateOf(0) }
     var dialogText by remember { mutableStateOf("") }
     var importAsReference by remember { mutableStateOf(false) }
+    var showOpen by remember { mutableStateOf(false) }
+    var projectFiles by remember { mutableStateOf<List<File>>(emptyList()) }
+    var deleteTarget by remember { mutableStateOf<File?>(null) }
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var recoverOffer by remember { mutableStateOf(ProjectStore.autosaveFile(context).exists()) }
+
+    fun guard(action: () -> Unit) {
+        if (state.dirty) pending = action else action()
+    }
+
+    fun saveProject(rawName: String) {
+        val name = ProjectStore.safeName(rawName)
+        val file = ProjectStore.fileFor(context, name)
+        val doc = state.snapshotDocument()
+        val bytes = state.imageBytesCopy()
+        val rev = state.revision
+        state.projectName = name
+        thread {
+            try {
+                ProjectStore.write(file, name, doc, bytes)
+                mainHandler.post {
+                    state.savedRevision = rev
+                    ProjectStore.autosaveFile(context).delete()
+                    notice = "Projeto guardado: " + name
+                }
+            } catch (e: Exception) {
+                mainHandler.post { notice = "Erro ao guardar o projeto." }
+            }
+        }
+    }
+
+    fun openProject(file: File, clean: Boolean) {
+        thread {
+            try {
+                val loaded = ProjectStore.read(file)
+                mainHandler.post {
+                    state.loadDocument(loaded.doc, loaded.images, loaded.bytes, loaded.name, clean)
+                    view.reset()
+                    if (clean) ProjectStore.autosaveFile(context).delete()
+                    notice = "Projeto aberto: " + loaded.name
+                }
+            } catch (e: Exception) {
+                mainHandler.post { notice = "Não foi possível abrir o projeto." }
+            }
+        }
+    }
+
+    fun autosave(sync: Boolean) {
+        if (!state.dirty || state.revision == auto[0]) return
+        val doc = state.snapshotDocument()
+        val bytes = state.imageBytesCopy()
+        val rev = state.revision
+        val name = state.projectName
+        val file = ProjectStore.autosaveFile(context)
+        val job = {
+            try {
+                ProjectStore.write(file, name, doc, bytes)
+                auto[0] = rev
+            } catch (e: Exception) {
+            }
+        }
+        if (sync) job() else thread { job() }
+    }
+
+    DisposableEffect(Unit) {
+        val handler = Handler(Looper.getMainLooper())
+        val tick = object : Runnable {
+            override fun run() {
+                autosave(false)
+                handler.postDelayed(this, 15000L)
+            }
+        }
+        handler.postDelayed(tick, 15000L)
+        AppHooks.onStop = { autosave(true) }
+        onDispose {
+            handler.removeCallbacks(tick)
+            AppHooks.onStop = null
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             val asRef = importAsReference
             thread {
                 val bmp = ImageLoader.load(context.contentResolver, uri, 1280)
-                Handler(Looper.getMainLooper()).post {
-                    if (bmp == null) {
-                        notice = "Não foi possível abrir a imagem."
-                    } else if (!state.addImageLayer(bmp.asImageBitmap(), if (asRef) "Referência" else "Imagem", asRef)) {
-                        notice = "Limite de camadas ou de imagens atingido."
+                if (bmp == null) {
+                    mainHandler.post { notice = "Não foi possível abrir a imagem." }
+                } else {
+                    val out = ByteArrayOutputStream()
+                    if (bmp.hasAlpha()) {
+                        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    } else {
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                    }
+                    val bytes = out.toByteArray()
+                    mainHandler.post {
+                        val ok = state.addImageLayer(
+                            bmp.asImageBitmap(), bytes,
+                            if (asRef) "Referência" else "Imagem", asRef
+                        )
+                        if (!ok) notice = "Limite de camadas ou de imagens atingido."
                     }
                 }
             }
@@ -139,6 +237,11 @@ fun AnimStudioApp() {
     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
+                Text(
+                    "AnimStudio 2D · " + state.projectName + (if (state.dirty) " *" else ""),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                )
                 ScrollRow {
                     toolList.forEach { (t, label) ->
                         ToolButton(label, selected = tool == t) { selectTool(t) }
@@ -149,9 +252,41 @@ fun AnimStudioApp() {
                     ToolButton("Refazer", enabled = state.canRedo) { state.redo() }
                     ToolButton("Limpar camada", enabled = state.elements.isNotEmpty()) { state.clearActiveLayer() }
                     ToolButton("Repor vista") { view.reset() }
-                    ToolButton(if (dark) "Tema claro" else "Tema escuro") { dark = !dark }
+                    ToolButton(if (projectOpen) "Ocultar projeto" else "Projeto") { projectOpen = !projectOpen }
                     ToolButton(if (layersOpen) "Ocultar camadas" else "Camadas") { layersOpen = !layersOpen }
                     ToolButton(if (panelOpen) "Ocultar estilo" else "Mostrar estilo") { panelOpen = !panelOpen }
+                    ToolButton(if (dark) "Tema claro" else "Tema escuro") { dark = !dark }
+                }
+
+                if (projectOpen) {
+                    ScrollRow {
+                        ToolButton("Novo") {
+                            guard {
+                                state.newDocument()
+                                view.reset()
+                                ProjectStore.autosaveFile(context).delete()
+                                notice = "Novo projeto."
+                            }
+                        }
+                        ToolButton("Abrir") {
+                            projectFiles = ProjectStore.list(context)
+                            showOpen = true
+                        }
+                        ToolButton("Guardar") {
+                            if (state.projectName != "Sem título" &&
+                                ProjectStore.fileFor(context, state.projectName).exists()
+                            ) {
+                                saveProject(state.projectName)
+                            } else {
+                                dialogText = if (state.projectName == "Sem título") "" else state.projectName
+                                dialogMode = 4
+                            }
+                        }
+                        ToolButton("Guardar como") {
+                            dialogText = if (state.projectName == "Sem título") "" else state.projectName
+                            dialogMode = 4
+                        }
+                    }
                 }
 
                 when (tool) {
@@ -297,6 +432,13 @@ fun AnimStudioApp() {
                                 2 -> {
                                     state.setActiveText(dialogText)
                                 }
+                                4 -> {
+                                    if (dialogText.isBlank()) {
+                                        notice = "Escreve um nome para o projeto."
+                                    } else {
+                                        saveProject(dialogText)
+                                    }
+                                }
                                 else -> {
                                     if (!state.addTextLayer(dialogText, strokeColor)) {
                                         notice = "Escreve um texto (e verifica o limite de camadas)."
@@ -314,17 +456,97 @@ fun AnimStudioApp() {
                             when (dialogMode) {
                                 1 -> "Renomear camada"
                                 2 -> "Editar texto"
+                                4 -> "Guardar projeto como"
                                 else -> "Novo texto"
                             }
                         )
                     },
                     text = {
-                        OutlinedTextField(
-                            value = dialogText,
-                            onValueChange = { dialogText = it },
-                            singleLine = true
-                        )
+                        Column {
+                            OutlinedTextField(
+                                value = dialogText,
+                                onValueChange = { dialogText = it },
+                                singleLine = true
+                            )
+                            if (dialogMode == 4 && dialogText.isNotBlank() &&
+                                ProjectStore.fileFor(context, dialogText).exists()
+                            ) {
+                                Text(
+                                    "Já existe um projeto com este nome. Será substituído.",
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
                     }
+                )
+            }
+
+            if (showOpen) {
+                OpenProjectDialog(
+                    files = projectFiles,
+                    onOpen = { f ->
+                        showOpen = false
+                        guard { openProject(f, true) }
+                    },
+                    onDelete = { f -> deleteTarget = f },
+                    onDismiss = { showOpen = false }
+                )
+            }
+
+            val dt = deleteTarget
+            if (dt != null) {
+                AlertDialog(
+                    onDismissRequest = { deleteTarget = null },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            dt.delete()
+                            projectFiles = ProjectStore.list(context)
+                            deleteTarget = null
+                        }) { Text("Eliminar") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") }
+                    },
+                    title = { Text("Eliminar projeto") },
+                    text = { Text("Eliminar " + dt.name.removeSuffix(".anim") + "? Não é possível desfazer.") }
+                )
+            }
+
+            val pend = pending
+            if (pend != null) {
+                AlertDialog(
+                    onDismissRequest = { pending = null },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            pending = null
+                            pend()
+                        }) { Text("Continuar") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { pending = null }) { Text("Cancelar") }
+                    },
+                    title = { Text("Alterações não guardadas") },
+                    text = { Text("Se continuares, perdes as alterações que ainda não guardaste.") }
+                )
+            }
+
+            if (recoverOffer) {
+                AlertDialog(
+                    onDismissRequest = { },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            recoverOffer = false
+                            openProject(ProjectStore.autosaveFile(context), false)
+                        }) { Text("Recuperar") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            recoverOffer = false
+                            ProjectStore.autosaveFile(context).delete()
+                        }) { Text("Descartar") }
+                    },
+                    title = { Text("Recuperar trabalho") },
+                    text = { Text("Foi encontrado trabalho que não chegou a ser guardado. Queres recuperá-lo?") }
                 )
             }
         }
