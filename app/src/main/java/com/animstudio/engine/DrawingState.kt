@@ -6,21 +6,83 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlin.math.cos
+import kotlin.math.sin
+
+private class Snap(val layers: List<Layer>, val activeId: Int)
 
 class DrawingState {
-    val elements = mutableStateListOf<Element>()
+    val layers = mutableStateListOf<Layer>()
     val live = mutableStateListOf<Offset>()
     val penNodes = mutableStateListOf<BezierNode>()
+    val images = HashMap<Int, ImageBitmap>()
 
+    var activeId by mutableIntStateOf(-1)
     var selected by mutableIntStateOf(-1)
+    var paperSize by mutableStateOf(Size(1f, 1f))
 
     var canUndo by mutableStateOf(false)
         private set
     var canRedo by mutableStateOf(false)
         private set
 
-    private val past = ArrayList<List<Element>>()
-    private val future = ArrayList<List<Element>>()
+    private val past = ArrayList<Snap>()
+    private val future = ArrayList<Snap>()
+    private var nextId = 1
+    private var nextImageId = 1
+    private var coalescing = false
+
+    init {
+        val id = nextId++
+        layers.add(Layer(id = id, name = "Camada $id", type = LayerType.VECTOR))
+        activeId = id
+    }
+
+    // ---------- Acesso ----------
+
+    val active: Layer?
+        get() = layers.firstOrNull { it.id == activeId }
+
+    val elements: List<Element>
+        get() = active?.elements ?: emptyList()
+
+    fun parentOf(l: Layer): Layer? {
+        if (l.parentId == NO_PARENT) return null
+        return layers.firstOrNull { it.id == l.parentId }
+    }
+
+    val canDraw: Boolean
+        get() {
+            val l = active ?: return false
+            val p = parentOf(l)
+            return l.type == LayerType.VECTOR && l.visible && !l.locked &&
+                (p == null || (p.visible && !p.locked))
+        }
+
+    val canMove: Boolean
+        get() {
+            val l = active ?: return false
+            val p = parentOf(l)
+            return l.visible && !l.locked && (p == null || !p.locked)
+        }
+
+    fun displayList(): List<Pair<Layer, Int>> {
+        val out = ArrayList<Pair<Layer, Int>>()
+        for (top in layers.filter { it.parentId == NO_PARENT }.asReversed()) {
+            out.add(top to 0)
+            if (top.type == LayerType.GROUP) {
+                for (child in layers.filter { it.parentId == top.id }.asReversed()) {
+                    out.add(child to 1)
+                }
+            }
+        }
+        return out
+    }
+
+    // ---------- Histórico ----------
 
     private fun refresh() {
         canUndo = past.isNotEmpty()
@@ -28,49 +90,79 @@ class DrawingState {
     }
 
     private fun snapshot() {
-        past.add(elements.toList())
+        past.add(Snap(layers.toList(), activeId))
         if (past.size > 100) past.removeAt(0)
         future.clear()
         refresh()
     }
 
+    private fun restore(s: Snap) {
+        layers.clear()
+        layers.addAll(s.layers)
+        activeId = s.activeId
+        selected = -1
+        penNodes.clear()
+        live.clear()
+        coalescing = false
+    }
+
     fun beginEdit() = snapshot()
 
-    fun add(e: Element) {
-        snapshot()
-        elements.add(e)
+    fun endCoalesce() {
+        coalescing = false
     }
 
     fun undo() {
         if (past.isEmpty()) return
-        future.add(elements.toList())
-        val prev = past.removeAt(past.lastIndex)
-        elements.clear()
-        elements.addAll(prev)
-        selected = -1
+        future.add(Snap(layers.toList(), activeId))
+        restore(past.removeAt(past.lastIndex))
         refresh()
     }
 
     fun redo() {
         if (future.isEmpty()) return
-        past.add(elements.toList())
-        val next = future.removeAt(future.lastIndex)
-        elements.clear()
-        elements.addAll(next)
-        selected = -1
+        past.add(Snap(layers.toList(), activeId))
+        restore(future.removeAt(future.lastIndex))
         refresh()
     }
 
-    fun clear() {
-        if (elements.isNotEmpty()) snapshot()
-        elements.clear()
+    private fun replaceLayer(id: Int, f: (Layer) -> Layer) {
+        val i = layers.indexOfFirst { it.id == id }
+        if (i >= 0) layers[i] = f(layers[i])
+    }
+
+    fun updateActive(f: (Layer) -> Layer) {
+        snapshot()
+        replaceLayer(activeId, f)
+    }
+
+    fun updateActiveCoalesced(f: (Layer) -> Layer) {
+        if (!coalescing) {
+            snapshot()
+            coalescing = true
+        }
+        replaceLayer(activeId, f)
+    }
+
+    // ---------- Elementos da camada ativa ----------
+
+    fun addElement(e: Element) {
+        snapshot()
+        replaceLayer(activeId) { it.copy(elements = it.elements + e) }
+    }
+
+    fun clearActiveLayer() {
+        val l = active
+        if (l != null && l.elements.isNotEmpty()) {
+            snapshot()
+            replaceLayer(l.id) { it.copy(elements = emptyList()) }
+        }
+        selected = -1
         live.clear()
         penNodes.clear()
-        selected = -1
-        refresh()
     }
 
-    // ---- Caneta Bézier ----
+    // ---------- Caneta Bézier ----------
 
     fun penAdd(p: Offset) {
         penNodes.add(BezierNode(p, p, p))
@@ -91,8 +183,8 @@ class DrawingState {
 
     fun commitPen(closed: Boolean, style: ShapeStyle) {
         val minNodes = if (closed) 3 else 2
-        if (penNodes.size >= minNodes) {
-            add(ShapeData(penNodes.toList(), closed, style))
+        if (penNodes.size >= minNodes && canDraw) {
+            addElement(ShapeData(penNodes.toList(), closed, style))
             selected = elements.lastIndex
         }
         penNodes.clear()
@@ -102,10 +194,11 @@ class DrawingState {
         penNodes.clear()
     }
 
-    // ---- Edição de pontos ----
+    // ---------- Edição de pontos ----------
 
     fun hitTest(p: Offset, radius: Float): DragTarget? {
-        val sel = elements.getOrNull(selected)
+        val els = elements
+        val sel = els.getOrNull(selected)
         if (sel is ShapeData) {
             for (i in sel.nodes.indices) {
                 val n = sel.nodes[i]
@@ -122,8 +215,8 @@ class DrawingState {
                 }
             }
         }
-        for (e in elements.indices.reversed()) {
-            val s = elements[e] as? ShapeData ?: continue
+        for (e in els.indices.reversed()) {
+            val s = els[e] as? ShapeData ?: continue
             for (i in s.nodes.indices) {
                 if ((p - s.nodes[i].anchor).getDistance() <= radius) {
                     return DragTarget(e, i, NodePart.ANCHOR)
@@ -134,7 +227,8 @@ class DrawingState {
     }
 
     fun moveTarget(t: DragTarget, p: Offset, snap: Float) {
-        val s = elements.getOrNull(t.element) as? ShapeData ?: return
+        val l = active ?: return
+        val s = l.elements.getOrNull(t.element) as? ShapeData ?: return
         val n = s.nodes[t.node]
         val updated = when (t.part) {
             NodePart.ANCHOR -> n.movedTo(p)
@@ -147,20 +241,242 @@ class DrawingState {
         }
         val nodes = s.nodes.toMutableList()
         nodes[t.node] = updated
-        elements[t.element] = s.copy(nodes = nodes)
+        val list = l.elements.toMutableList()
+        list[t.element] = s.copy(nodes = nodes)
+        replaceLayer(l.id) { it.copy(elements = list) }
     }
 
     fun applyStyleToSelected(style: ShapeStyle) {
-        val s = elements.getOrNull(selected) as? ShapeData ?: return
+        val l = active ?: return
+        val s = l.elements.getOrNull(selected) as? ShapeData ?: return
         snapshot()
-        elements[selected] = s.copy(style = style)
+        val list = l.elements.toMutableList()
+        list[selected] = s.copy(style = style)
+        replaceLayer(l.id) { it.copy(elements = list) }
     }
 
     fun deleteSelected() {
-        if (selected in elements.indices) {
+        val l = active ?: return
+        if (selected in l.elements.indices) {
             snapshot()
-            elements.removeAt(selected)
+            val list = l.elements.toMutableList()
+            list.removeAt(selected)
+            replaceLayer(l.id) { it.copy(elements = list) }
             selected = -1
         }
+    }
+
+    // ---------- Transformações ----------
+
+    private fun rotate(v: Offset, deg: Float): Offset {
+        val r = Math.toRadians(deg.toDouble())
+        val c = cos(r).toFloat()
+        val s = sin(r).toFloat()
+        return Offset(v.x * c - v.y * s, v.x * s + v.y * c)
+    }
+
+    private fun invert(l: Layer, w: Offset, c: Offset): Offset {
+        val v = w - c - Offset(l.tx, l.ty)
+        return c + rotate(v, -l.rotation) / l.scale
+    }
+
+    fun toLocal(l: Layer, world: Offset): Offset {
+        val c = Offset(paperSize.width / 2f, paperSize.height / 2f)
+        var p = world
+        val parent = parentOf(l)
+        if (parent != null) p = invert(parent, p, c)
+        return invert(l, p, c)
+    }
+
+    fun toActiveLocal(world: Offset): Offset {
+        val l = active ?: return world
+        return toLocal(l, world)
+    }
+
+    fun chainScale(l: Layer): Float = l.scale * (parentOf(l)?.scale ?: 1f)
+
+    fun activeChainScale(): Float {
+        val l = active ?: return 1f
+        return chainScale(l)
+    }
+
+    fun moveActiveBy(delta: Offset) {
+        val l = active ?: return
+        val parent = parentOf(l)
+        val d = if (parent != null) rotate(delta, -parent.rotation) / parent.scale else delta
+        replaceLayer(l.id) { it.copy(tx = it.tx + d.x, ty = it.ty + d.y) }
+    }
+
+    // ---------- Operações de camadas ----------
+
+    fun setActive(id: Int) {
+        if (layers.any { it.id == id }) {
+            activeId = id
+            selected = -1
+            penNodes.clear()
+            live.clear()
+        }
+    }
+
+    fun addLayer(
+        type: LayerType,
+        name: String? = null,
+        imageId: Int = -1,
+        text: String = "",
+        textColor: Color = Color.Black,
+        opacity: Float = 1f,
+        locked: Boolean = false
+    ): Boolean {
+        if (layers.size >= MAX_LAYERS) return false
+        snapshot()
+        val id = nextId++
+        val a = active
+        val parentId =
+            if (type != LayerType.GROUP && a != null && a.type != LayerType.GROUP) a.parentId
+            else NO_PARENT
+        val layer = Layer(
+            id = id,
+            name = name ?: if (type == LayerType.GROUP) "Grupo $id" else "Camada $id",
+            type = type,
+            opacity = opacity,
+            locked = locked,
+            parentId = parentId,
+            imageId = imageId,
+            text = text,
+            textColor = textColor
+        )
+        val at = if (a != null) layers.indexOfFirst { it.id == a.id } + 1 else layers.size
+        layers.add(at.coerceIn(0, layers.size), layer)
+        activeId = id
+        selected = -1
+        penNodes.clear()
+        return true
+    }
+
+    fun addTextLayer(text: String, color: Color): Boolean {
+        if (text.isBlank()) return false
+        return addLayer(LayerType.TEXT, name = text.take(20), text = text, textColor = color)
+    }
+
+    fun addImageLayer(bitmap: ImageBitmap, name: String, reference: Boolean): Boolean {
+        if (images.size >= MAX_IMAGES || layers.size >= MAX_LAYERS) return false
+        val imgId = nextImageId++
+        images[imgId] = bitmap
+        val ok = addLayer(
+            if (reference) LayerType.REFERENCE else LayerType.IMAGE,
+            name = name,
+            imageId = imgId,
+            opacity = if (reference) 0.4f else 1f,
+            locked = reference
+        )
+        if (!ok) images.remove(imgId)
+        return ok
+    }
+
+    fun toggleVisible(id: Int) {
+        snapshot()
+        replaceLayer(id) { it.copy(visible = !it.visible) }
+    }
+
+    fun toggleLocked(id: Int) {
+        snapshot()
+        replaceLayer(id) { it.copy(locked = !it.locked) }
+    }
+
+    fun renameActive(name: String) {
+        if (name.isBlank()) return
+        updateActive { it.copy(name = name.take(30)) }
+    }
+
+    fun setActiveText(text: String) {
+        val l = active ?: return
+        if (l.type != LayerType.TEXT || text.isBlank()) return
+        updateActive { it.copy(text = text, name = text.take(20)) }
+    }
+
+    fun duplicateActive(): Boolean {
+        val l = active ?: return false
+        val kids = if (l.type == LayerType.GROUP) layers.filter { it.parentId == l.id } else emptyList()
+        if (layers.size + 1 + kids.size > MAX_LAYERS) return false
+        snapshot()
+        val newId = nextId++
+        val at = layers.indexOfFirst { it.id == l.id } + 1
+        layers.add(at, l.copy(id = newId, name = l.name + " cópia"))
+        var insertAt = at + 1
+        for (k in kids) {
+            layers.add(insertAt, k.copy(id = nextId++, parentId = newId))
+            insertAt++
+        }
+        activeId = newId
+        selected = -1
+        return true
+    }
+
+    fun deleteActive() {
+        val l = active ?: return
+        snapshot()
+        val ids = HashSet<Int>()
+        ids.add(l.id)
+        if (l.type == LayerType.GROUP) {
+            layers.filter { it.parentId == l.id }.forEach { ids.add(it.id) }
+        }
+        val idx = layers.indexOfFirst { it.id == l.id }
+        layers.removeAll { it.id in ids }
+        if (layers.isEmpty()) {
+            val id = nextId++
+            layers.add(Layer(id = id, name = "Camada $id", type = LayerType.VECTOR))
+            activeId = id
+        } else {
+            activeId = layers[(idx - 1).coerceIn(0, layers.lastIndex)].id
+        }
+        selected = -1
+        penNodes.clear()
+    }
+
+    fun moveActive(up: Boolean) {
+        val l = active ?: return
+        val sibs = layers.indices.filter { layers[it].parentId == l.parentId }
+        val pos = sibs.indexOfFirst { layers[it].id == l.id }
+        val target = if (up) pos + 1 else pos - 1
+        if (pos < 0 || target !in sibs.indices) return
+        snapshot()
+        val a = sibs[pos]
+        val b = sibs[target]
+        val tmp = layers[a]
+        layers[a] = layers[b]
+        layers[b] = tmp
+    }
+
+    fun groupActive(): Boolean {
+        val l = active ?: return false
+        if (l.type == LayerType.GROUP || l.parentId != NO_PARENT || layers.size >= MAX_LAYERS) return false
+        snapshot()
+        val gid = nextId++
+        val at = layers.indexOfFirst { it.id == l.id }
+        layers.add(at + 1, Layer(id = gid, name = "Grupo $gid", type = LayerType.GROUP))
+        replaceLayer(l.id) { it.copy(parentId = gid) }
+        activeId = gid
+        selected = -1
+        return true
+    }
+
+    fun ungroupActive() {
+        val l = active ?: return
+        if (l.type == LayerType.GROUP) {
+            snapshot()
+            var firstChild = -1
+            for (i in layers.indices) {
+                if (layers[i].parentId == l.id) {
+                    if (firstChild < 0) firstChild = layers[i].id
+                    layers[i] = layers[i].copy(parentId = NO_PARENT)
+                }
+            }
+            layers.removeAll { it.id == l.id }
+            activeId = if (firstChild >= 0) firstChild else layers.last().id
+        } else if (l.parentId != NO_PARENT) {
+            snapshot()
+            replaceLayer(l.id) { it.copy(parentId = NO_PARENT) }
+        }
+        selected = -1
     }
 }

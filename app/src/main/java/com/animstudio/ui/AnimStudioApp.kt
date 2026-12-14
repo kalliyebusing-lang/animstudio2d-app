@@ -1,29 +1,27 @@
 package com.animstudio.ui
 
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -33,16 +31,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.animstudio.engine.DrawingState
 import com.animstudio.engine.FillMode
 import com.animstudio.engine.ShapeStyle
 import com.animstudio.engine.Tool
 import com.animstudio.engine.ViewTransform
+import com.animstudio.io.ImageLoader
+import kotlin.concurrent.thread
 
 private enum class ColorTarget { CONTORNO, PREENCHIMENTO, COR2 }
 
@@ -60,7 +62,8 @@ private val toolList = listOf(
     Tool.POLYGON to "Polígono",
     Tool.STAR to "Estrela",
     Tool.PEN to "Caneta",
-    Tool.EDIT to "Editar"
+    Tool.EDIT to "Editar",
+    Tool.MOVE to "Mover"
 )
 
 @Composable
@@ -69,6 +72,7 @@ fun AnimStudioApp() {
     var dark by remember { mutableStateOf(system) }
     val state = remember { DrawingState() }
     val view = remember { ViewTransform() }
+    val context = LocalContext.current
 
     var tool by remember { mutableStateOf(Tool.PENCIL) }
     var strokeColor by remember { mutableStateOf(Color.Black) }
@@ -81,6 +85,27 @@ fun AnimStudioApp() {
     var sides by remember { mutableIntStateOf(5) }
     var colorTarget by remember { mutableStateOf(ColorTarget.CONTORNO) }
     var panelOpen by remember { mutableStateOf(true) }
+    var layersOpen by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
+    var dialogMode by remember { mutableIntStateOf(0) }
+    var dialogText by remember { mutableStateOf("") }
+    var importAsReference by remember { mutableStateOf(false) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val asRef = importAsReference
+            thread {
+                val bmp = ImageLoader.load(context.contentResolver, uri, 1280)
+                Handler(Looper.getMainLooper()).post {
+                    if (bmp == null) {
+                        notice = "Não foi possível abrir a imagem."
+                    } else if (!state.addImageLayer(bmp.asImageBitmap(), if (asRef) "Referência" else "Imagem", asRef)) {
+                        notice = "Limite de camadas ou de imagens atingido."
+                    }
+                }
+            }
+        }
+    }
 
     val style = ShapeStyle(
         strokeColor = strokeColor,
@@ -96,12 +121,19 @@ fun AnimStudioApp() {
             state.commitPen(false, style)
         }
         tool = t
+        notice = ""
     }
 
     val targetColor = when (colorTarget) {
         ColorTarget.CONTORNO -> strokeColor
         ColorTarget.PREENCHIMENTO -> fillColor
         ColorTarget.COR2 -> fillColor2
+    }
+
+    val hint = when {
+        tool == Tool.MOVE && !state.canMove -> "A camada ativa está oculta ou bloqueada."
+        tool != Tool.MOVE && !state.canDraw -> "Para desenhar, ativa uma camada vetorial visível e livre."
+        else -> notice
     }
 
     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
@@ -115,9 +147,10 @@ fun AnimStudioApp() {
                 ScrollRow {
                     ToolButton("Desfazer", enabled = state.canUndo) { state.undo() }
                     ToolButton("Refazer", enabled = state.canRedo) { state.redo() }
-                    ToolButton("Limpar", enabled = state.elements.isNotEmpty()) { state.clear() }
+                    ToolButton("Limpar camada", enabled = state.elements.isNotEmpty()) { state.clearActiveLayer() }
                     ToolButton("Repor vista") { view.reset() }
                     ToolButton(if (dark) "Tema claro" else "Tema escuro") { dark = !dark }
+                    ToolButton(if (layersOpen) "Ocultar camadas" else "Camadas") { layersOpen = !layersOpen }
                     ToolButton(if (panelOpen) "Ocultar estilo" else "Mostrar estilo") { panelOpen = !panelOpen }
                 }
 
@@ -156,6 +189,10 @@ fun AnimStudioApp() {
                     }
                 }
 
+                if (hint.isNotEmpty()) {
+                    Text(hint, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                }
+
                 DrawingCanvas(
                     state = state,
                     view = view,
@@ -167,6 +204,29 @@ fun AnimStudioApp() {
                         .fillMaxWidth()
                         .weight(1f)
                 )
+
+                if (layersOpen) {
+                    LayersPanel(
+                        state = state,
+                        onImport = { asRef ->
+                            importAsReference = asRef
+                            picker.launch("image/*")
+                        },
+                        onRename = {
+                            dialogText = state.active?.name ?: ""
+                            dialogMode = 1
+                        },
+                        onEditText = {
+                            dialogText = state.active?.text ?: ""
+                            dialogMode = 2
+                        },
+                        onNewText = {
+                            dialogText = ""
+                            dialogMode = 3
+                        },
+                        onNotice = { notice = it }
+                    )
+                }
 
                 if (panelOpen) {
                     ScrollRow {
@@ -224,61 +284,49 @@ fun AnimStudioApp() {
                     }
                 }
             }
+
+            if (dialogMode != 0) {
+                AlertDialog(
+                    onDismissRequest = { dialogMode = 0 },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            when (dialogMode) {
+                                1 -> {
+                                    state.renameActive(dialogText)
+                                }
+                                2 -> {
+                                    state.setActiveText(dialogText)
+                                }
+                                else -> {
+                                    if (!state.addTextLayer(dialogText, strokeColor)) {
+                                        notice = "Escreve um texto (e verifica o limite de camadas)."
+                                    }
+                                }
+                            }
+                            dialogMode = 0
+                        }) { Text("OK") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { dialogMode = 0 }) { Text("Cancelar") }
+                    },
+                    title = {
+                        Text(
+                            when (dialogMode) {
+                                1 -> "Renomear camada"
+                                2 -> "Editar texto"
+                                else -> "Novo texto"
+                            }
+                        )
+                    },
+                    text = {
+                        OutlinedTextField(
+                            value = dialogText,
+                            onValueChange = { dialogText = it },
+                            singleLine = true
+                        )
+                    }
+                )
+            }
         }
-    }
-}
-
-@Composable
-private fun ScrollRow(content: @Composable RowScope.() -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content
-    )
-}
-
-@Composable
-private fun SliderRow(
-    label: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    display: String,
-    onChange: (Float) -> Unit
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label)
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            valueRange = range,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 12.dp)
-        )
-        Text(display)
-    }
-}
-
-@Composable
-private fun ToolButton(
-    text: String,
-    selected: Boolean = false,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    val pad = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-    if (selected) {
-        Button(onClick = onClick, enabled = enabled, contentPadding = pad) { Text(text) }
-    } else {
-        OutlinedButton(onClick = onClick, enabled = enabled, contentPadding = pad) { Text(text) }
     }
 }

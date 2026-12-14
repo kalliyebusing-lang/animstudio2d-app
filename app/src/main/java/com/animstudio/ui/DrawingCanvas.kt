@@ -15,23 +15,37 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.animstudio.engine.BezierNode
 import com.animstudio.engine.DragTarget
 import com.animstudio.engine.DrawingState
 import com.animstudio.engine.FillMode
+import com.animstudio.engine.Layer
+import com.animstudio.engine.LayerType
+import com.animstudio.engine.NO_PARENT
 import com.animstudio.engine.ShapeData
 import com.animstudio.engine.ShapeStyle
 import com.animstudio.engine.Shapes
@@ -53,42 +67,52 @@ fun DrawingCanvas(
     val styleNow by rememberUpdatedState(style)
     val widthNow by rememberUpdatedState(brushWidth)
     val sidesNow by rememberUpdatedState(sides)
+    val measurer = rememberTextMeasurer()
 
     Box(
         modifier = modifier
             .background(Color(0xFF8A8A8A))
             .clipToBounds()
+            .onSizeChanged { state.paperSize = Size(it.width.toFloat(), it.height.toFloat()) }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val toolAtStart = toolNow
-                    val p0 = view.toCanvas(down.position, center)
+                    val pw0 = view.toCanvas(down.position, center)
+                    val blocked = if (toolAtStart == Tool.MOVE) !state.canMove else !state.canDraw
                     var multi = false
                     var target: DragTarget? = null
                     var penAdded = false
+                    var prevW = pw0
                     state.live.clear()
 
-                    when (toolAtStart) {
-                        Tool.PENCIL, Tool.ERASER -> {
-                            state.live.add(p0)
-                        }
-                        Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.STAR -> {
-                            state.live.add(p0)
-                            state.live.add(p0)
-                        }
-                        Tool.PEN -> {
-                            state.penAdd(p0)
-                            penAdded = true
-                        }
-                        Tool.EDIT -> {
-                            val hit = state.hitTest(p0, 36f / view.scale)
-                            target = hit
-                            if (hit != null) {
-                                state.selected = hit.element
+                    if (!blocked) {
+                        val p0 = state.toActiveLocal(pw0)
+                        when (toolAtStart) {
+                            Tool.PENCIL, Tool.ERASER -> {
+                                state.live.add(p0)
+                            }
+                            Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.STAR -> {
+                                state.live.add(p0)
+                                state.live.add(p0)
+                            }
+                            Tool.PEN -> {
+                                state.penAdd(p0)
+                                penAdded = true
+                            }
+                            Tool.EDIT -> {
+                                val hit = state.hitTest(p0, 36f / (view.scale * state.activeChainScale()))
+                                target = hit
+                                if (hit != null) {
+                                    state.selected = hit.element
+                                    state.beginEdit()
+                                } else {
+                                    state.selected = -1
+                                }
+                            }
+                            Tool.MOVE -> {
                                 state.beginEdit()
-                            } else {
-                                state.selected = -1
                             }
                         }
                     }
@@ -113,10 +137,11 @@ fun DrawingCanvas(
                                 view.applyGesture(oldC, newC, zoom, rot, center)
                             }
                             event.changes.forEach { it.consume() }
-                        } else if (!multi) {
+                        } else if (!multi && !blocked) {
                             val change = event.changes.firstOrNull { it.pressed }
                             if (change != null) {
-                                val p = view.toCanvas(change.position, center)
+                                val pw = view.toCanvas(change.position, center)
+                                val p = state.toActiveLocal(pw)
                                 when (toolAtStart) {
                                     Tool.PENCIL, Tool.ERASER -> {
                                         state.live.add(p)
@@ -127,13 +152,17 @@ fun DrawingCanvas(
                                         }
                                     }
                                     Tool.PEN -> {
-                                        state.penDrag(p, 6f / view.scale)
+                                        state.penDrag(p, 6f / (view.scale * state.activeChainScale()))
                                     }
                                     Tool.EDIT -> {
                                         val t = target
                                         if (t != null) {
-                                            state.moveTarget(t, p, 8f / view.scale)
+                                            state.moveTarget(t, p, 8f / (view.scale * state.activeChainScale()))
                                         }
+                                    }
+                                    Tool.MOVE -> {
+                                        state.moveActiveBy(pw - prevW)
+                                        prevW = pw
                                     }
                                 }
                                 change.consume()
@@ -141,11 +170,11 @@ fun DrawingCanvas(
                         }
                     } while (event.changes.any { it.pressed })
 
-                    if (!multi) {
+                    if (!multi && !blocked) {
                         when (toolAtStart) {
                             Tool.PENCIL, Tool.ERASER -> {
                                 if (state.live.isNotEmpty()) {
-                                    state.add(
+                                    state.addElement(
                                         StrokeData(
                                             points = state.live.toList(),
                                             color = styleNow.strokeColor.copy(alpha = styleNow.opacity),
@@ -159,10 +188,10 @@ fun DrawingCanvas(
                                 if (state.live.size == 2) {
                                     val nodes = shapeNodes(
                                         toolAtStart, state.live[0], state.live[1],
-                                        sidesNow, 4f / view.scale
+                                        sidesNow, 4f / (view.scale * state.activeChainScale())
                                     )
                                     if (nodes != null) {
-                                        state.add(
+                                        state.addElement(
                                             ShapeData(
                                                 nodes,
                                                 toolAtStart != Tool.LINE,
@@ -172,7 +201,7 @@ fun DrawingCanvas(
                                     }
                                 }
                             }
-                            Tool.PEN, Tool.EDIT -> {
+                            Tool.PEN, Tool.EDIT, Tool.MOVE -> {
                             }
                         }
                     }
@@ -197,62 +226,179 @@ fun DrawingCanvas(
                     .fillMaxSize()
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             ) {
-                state.elements.forEach { e ->
-                    when (e) {
-                        is StrokeData -> drawStrokeData(e)
-                        is ShapeData -> drawShape(e)
-                    }
-                }
+                drawAllLayers(state, measurer)
 
-                if (state.live.isNotEmpty()) {
-                    when (tool) {
-                        Tool.PENCIL, Tool.ERASER -> {
-                            drawStrokeData(
-                                StrokeData(
-                                    state.live.toList(),
-                                    style.strokeColor.copy(alpha = style.opacity),
-                                    brushWidth,
-                                    tool == Tool.ERASER
-                                )
-                            )
-                        }
-                        Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.STAR -> {
-                            if (state.live.size == 2) {
-                                val n = shapeNodes(tool, state.live[0], state.live[1], sides, 0.5f)
-                                if (n != null) {
-                                    drawShape(ShapeData(n, tool != Tool.LINE, safeStyle(style, brushWidth)))
+                val act = state.active
+                if (act != null && (state.live.isNotEmpty() || state.penNodes.size >= 2)) {
+                    withChain(state, act) {
+                        if (state.live.isNotEmpty()) {
+                            when (tool) {
+                                Tool.PENCIL, Tool.ERASER -> {
+                                    val c = if (tool == Tool.ERASER) Color(0x66000000)
+                                    else style.strokeColor.copy(alpha = style.opacity)
+                                    drawStrokeData(StrokeData(state.live.toList(), c, brushWidth, false))
+                                }
+                                Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.STAR -> {
+                                    if (state.live.size == 2) {
+                                        val n = shapeNodes(tool, state.live[0], state.live[1], sides, 0.5f)
+                                        if (n != null) {
+                                            drawShape(ShapeData(n, tool != Tool.LINE, safeStyle(style, brushWidth)))
+                                        }
+                                    }
+                                }
+                                Tool.PEN, Tool.EDIT, Tool.MOVE -> {
                                 }
                             }
                         }
-                        Tool.PEN, Tool.EDIT -> {
+                        if (state.penNodes.size >= 2) {
+                            drawShape(
+                                ShapeData(
+                                    state.penNodes.toList(),
+                                    false,
+                                    safeStyle(style.copy(fillMode = FillMode.NONE), brushWidth)
+                                )
+                            )
                         }
                     }
-                }
-
-                if (state.penNodes.size >= 2) {
-                    drawShape(
-                        ShapeData(
-                            state.penNodes.toList(),
-                            false,
-                            safeStyle(style.copy(fillMode = FillMode.NONE), brushWidth)
-                        )
-                    )
                 }
             }
 
             Canvas(Modifier.fillMaxSize()) {
-                val unit = 1f / view.scale
-                val sel = state.elements.getOrNull(state.selected)
-                if (tool == Tool.EDIT && sel is ShapeData) {
-                    drawNodes(sel.nodes, unit)
-                }
-                if (state.penNodes.isNotEmpty()) {
-                    drawNodes(state.penNodes.toList(), unit)
+                val act = state.active
+                if (act != null) {
+                    val unit = 1f / (view.scale * state.chainScale(act))
+                    withChain(state, act) {
+                        if (tool == Tool.EDIT) {
+                            val sel = act.elements.getOrNull(state.selected)
+                            if (sel is ShapeData) {
+                                drawNodes(sel.nodes, unit)
+                            }
+                        }
+                        if (state.penNodes.isNotEmpty()) {
+                            drawNodes(state.penNodes.toList(), unit)
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+// ---------- Camadas ----------
+
+private fun DrawScope.withLayerTransform(l: Layer, block: DrawScope.() -> Unit) {
+    val c = Offset(size.width / 2f, size.height / 2f)
+    withTransform({
+        translate(l.tx, l.ty)
+        rotate(l.rotation, pivot = c)
+        scale(l.scale, l.scale, pivot = c)
+    }) {
+        block()
+    }
+}
+
+private fun DrawScope.withChain(state: DrawingState, layer: Layer, block: DrawScope.() -> Unit) {
+    val parent = state.parentOf(layer)
+    if (parent != null) {
+        withLayerTransform(parent) {
+            withLayerTransform(layer) {
+                block()
+            }
+        }
+    } else {
+        withLayerTransform(layer) {
+            block()
+        }
+    }
+}
+
+private fun DrawScope.isolated(opacity: Float, force: Boolean, block: DrawScope.() -> Unit) {
+    if (opacity < 0.999f || force) {
+        val paint = Paint()
+        paint.alpha = opacity
+        drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+        block()
+        drawContext.canvas.restore()
+    } else {
+        block()
+    }
+}
+
+private fun hasErase(l: Layer): Boolean = l.elements.any { it is StrokeData && it.erase }
+
+private fun DrawScope.drawAllLayers(state: DrawingState, measurer: TextMeasurer) {
+    for (top in state.layers.filter { it.parentId == NO_PARENT }) {
+        if (!top.visible) continue
+        if (top.type == LayerType.GROUP) {
+            val kids = state.layers.filter { it.parentId == top.id && it.visible }
+            if (kids.isEmpty()) continue
+            isolated(top.opacity, false) {
+                withLayerTransform(top) {
+                    for (c in kids) {
+                        isolated(c.opacity, hasErase(c)) {
+                            withLayerTransform(c) {
+                                drawLayerContent(state, c, measurer)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            isolated(top.opacity, hasErase(top)) {
+                withLayerTransform(top) {
+                    drawLayerContent(state, top, measurer)
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawLayerContent(state: DrawingState, l: Layer, measurer: TextMeasurer) {
+    when (l.type) {
+        LayerType.VECTOR -> {
+            l.elements.forEach { e ->
+                when (e) {
+                    is StrokeData -> drawStrokeData(e)
+                    is ShapeData -> drawShape(e)
+                }
+            }
+        }
+        LayerType.IMAGE, LayerType.REFERENCE -> {
+            val img = state.images[l.imageId]
+            if (img != null) drawFitImage(img)
+        }
+        LayerType.TEXT -> {
+            drawLayerText(l, measurer)
+        }
+        LayerType.GROUP -> {
+        }
+    }
+}
+
+private fun DrawScope.drawFitImage(img: ImageBitmap) {
+    val f = minOf(size.width / img.width, size.height / img.height)
+    val w = (img.width * f).toInt()
+    val h = (img.height * f).toInt()
+    drawImage(
+        img,
+        dstOffset = IntOffset(((size.width - w) / 2f).toInt(), ((size.height - h) / 2f).toInt()),
+        dstSize = IntSize(w, h)
+    )
+}
+
+private fun DrawScope.drawLayerText(l: Layer, measurer: TextMeasurer) {
+    if (l.text.isEmpty()) return
+    val result = measurer.measure(l.text, TextStyle(color = l.textColor, fontSize = 64f.toSp()))
+    drawText(
+        result,
+        topLeft = Offset(
+            (size.width - result.size.width) / 2f,
+            (size.height - result.size.height) / 2f
+        )
+    )
+}
+
+// ---------- Formas ----------
 
 private fun shapeNodes(tool: Tool, a: Offset, b: Offset, sides: Int, minDist: Float): List<BezierNode>? {
     if ((b - a).getDistance() < minDist) return null

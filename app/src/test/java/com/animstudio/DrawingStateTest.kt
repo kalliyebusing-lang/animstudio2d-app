@@ -1,9 +1,12 @@
 package com.animstudio
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import com.animstudio.engine.BezierNode
 import com.animstudio.engine.DrawingState
+import com.animstudio.engine.LayerType
+import com.animstudio.engine.NO_PARENT
 import com.animstudio.engine.Shapes
 import com.animstudio.engine.StrokeData
 import org.junit.Assert.assertEquals
@@ -17,8 +20,8 @@ class DrawingStateTest {
     @Test
     fun undoERedo() {
         val s = DrawingState()
-        s.add(stroke())
-        s.add(stroke())
+        s.addElement(stroke())
+        s.addElement(stroke())
         assertEquals(2, s.elements.size)
         s.undo()
         assertEquals(1, s.elements.size)
@@ -31,9 +34,9 @@ class DrawingStateTest {
     @Test
     fun novoElementoLimpaRefazer() {
         val s = DrawingState()
-        s.add(stroke())
+        s.addElement(stroke())
         s.undo()
-        s.add(stroke())
+        s.addElement(stroke())
         assertFalse(s.canRedo)
     }
 
@@ -52,5 +55,46 @@ class DrawingStateTest {
         val m = n.movedTo(Offset(5f, 5f))
         assertEquals(Offset(4f, 5f), m.inHandle)
         assertEquals(Offset(6f, 5f), m.outHandle)
+    }
+
+    @Test
+    fun camadasAgruparEDesfazer() {
+        val s = DrawingState()
+        assertEquals(1, s.layers.size)
+        assertTrue(s.addLayer(LayerType.VECTOR))
+        assertEquals(2, s.layers.size)
+        assertTrue(s.groupActive())
+        assertEquals(3, s.layers.size)
+        assertTrue(s.layers.any { it.parentId != NO_PARENT })
+        s.undo()
+        assertEquals(2, s.layers.size)
+        assertTrue(s.layers.all { it.parentId == NO_PARENT })
+    }
+
+    @Test
+    fun apagarTudoDeixaUmaCamada() {
+        val s = DrawingState()
+        s.addLayer(LayerType.VECTOR)
+        repeat(5) { s.deleteActive() }
+        assertEquals(1, s.layers.size)
+    }
+
+    @Test
+    fun duplicarEMover() {
+        val s = DrawingState()
+        assertTrue(s.duplicateActive())
+        assertEquals(2, s.layers.size)
+        val ativo = s.activeId
+        s.moveActive(false)
+        assertEquals(ativo, s.layers[0].id)
+    }
+
+    @Test
+    fun transformacaoInversa() {
+        val s = DrawingState()
+        assertEquals(Offset(3f, 4f), s.toActiveLocal(Offset(3f, 4f)))
+        s.paperSize = Size(10f, 10f)
+        s.updateActive { it.copy(scale = 2f) }
+        assertEquals(Offset(7.5f, 7.5f), s.toActiveLocal(Offset(10f, 10f)))
     }
 }
