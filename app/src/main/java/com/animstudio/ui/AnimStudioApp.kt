@@ -62,6 +62,7 @@ private val palette = listOf(
 private val toolList = listOf(
     Tool.PENCIL to "Lápis",
     Tool.ERASER to "Borracha",
+    Tool.PICK to "Conta-gotas",
     Tool.LINE to "Linha",
     Tool.RECT to "Retângulo",
     Tool.ELLIPSE to "Elipse",
@@ -69,8 +70,7 @@ private val toolList = listOf(
     Tool.STAR to "Estrela",
     Tool.PEN to "Caneta",
     Tool.EDIT to "Editar",
-    Tool.MOVE to "Mover",
-    Tool.PICK to "Conta-gotas"
+    Tool.MOVE to "Mover"
 )
 
 @Composable
@@ -305,7 +305,7 @@ fun AnimStudioApp() {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Text(
-                    "AnimStudio 2D · " + state.projectName + (if (state.dirty) " *" else ""),
+                    "AnimStudio 2D v3b · " + state.projectName + (if (state.dirty) " *" else ""),
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
@@ -455,6 +455,14 @@ fun AnimStudioApp() {
 
                 if (panelOpen) {
                     ScrollRow {
+                        ToolButton("Mais cores") { showColorPicker = true }
+                        ToolButton(
+                            when (brush) {
+                                1 -> "Pincel: quadrado"
+                                2 -> "Pincel: pontilhado"
+                                else -> "Pincel: redondo"
+                            }
+                        ) { brush = (brush + 1) % 3 }
                         ToolButton("Contorno", selected = colorTarget == ColorTarget.CONTORNO) {
                             colorTarget = ColorTarget.CONTORNO
                         }
@@ -467,14 +475,7 @@ fun AnimStudioApp() {
                         ToolButton(if (hasStroke) "Contorno: sim" else "Contorno: não") {
                             hasStroke = !hasStroke
                         }
-                        ToolButton("Mais cores") { showColorPicker = true }
-                        ToolButton(
-                            when (brush) {
-                                1 -> "Pincel: quadrado"
-                                2 -> "Pincel: pontilhado"
-                                else -> "Pincel: redondo"
-                            }
-                        ) { brush = (brush + 1) % 3 }
+                        
                         ToolButton(
                             when (fillMode) {
                                 FillMode.NONE -> "Preench.: nenhum"
