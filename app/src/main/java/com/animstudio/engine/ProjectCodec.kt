@@ -10,12 +10,13 @@ class DocData(
     val layers: List<Layer>,
     val activeId: Int,
     val nextId: Int,
-    val nextImageId: Int
+    val nextImageId: Int,
+    val settings: ProjectSettings = ProjectSettings()
 )
 
 object ProjectCodec {
     const val FORMAT = "animstudio"
-    const val VERSION = 1
+    const val VERSION = 2
 
     class Decoded(val name: String, val doc: DocData)
 
@@ -27,6 +28,13 @@ object ProjectCodec {
         root.put("activeId", doc.activeId)
         root.put("nextId", doc.nextId)
         root.put("nextImageId", doc.nextImageId)
+        val st = JSONObject()
+        st.put("width", doc.settings.width)
+        st.put("height", doc.settings.height)
+        st.put("fps", doc.settings.fps)
+        st.put("durationFrames", doc.settings.durationFrames)
+        st.put("background", doc.settings.background.toArgb())
+        root.put("settings", st)
         val arr = JSONArray()
         for (l in doc.layers) arr.put(layerToJson(l))
         root.put("layers", arr)
@@ -43,11 +51,24 @@ object ProjectCodec {
         for (i in 0 until arr.length()) {
             layers.add(jsonToLayer(arr.getJSONObject(i)))
         }
+        val so = root.optJSONObject("settings")
+        val settings = if (so != null) {
+            ProjectSettings(
+                width = so.optInt("width", 1280).coerceIn(64, 1920),
+                height = so.optInt("height", 720).coerceIn(64, 1920),
+                fps = so.optInt("fps", 24).coerceIn(1, 120),
+                durationFrames = so.optInt("durationFrames", 120).coerceIn(1, 100000),
+                background = Color(so.optInt("background", Color.White.toArgb()))
+            )
+        } else {
+            ProjectSettings(width = 720, height = 1280)
+        }
         val doc = DocData(
             layers = layers,
             activeId = root.optInt("activeId", -1),
             nextId = root.optInt("nextId", 1),
-            nextImageId = root.optInt("nextImageId", 1)
+            nextImageId = root.optInt("nextImageId", 1),
+            settings = settings
         )
         return Decoded(root.optString("name", "Projeto"), doc)
     }

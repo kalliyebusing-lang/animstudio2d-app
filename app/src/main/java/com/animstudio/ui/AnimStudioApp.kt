@@ -99,6 +99,7 @@ fun AnimStudioApp() {
     var dialogText by remember { mutableStateOf("") }
     var importAsReference by remember { mutableStateOf(false) }
     var showOpen by remember { mutableStateOf(false) }
+    var showStage by remember { mutableStateOf(false) }
     var projectFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var deleteTarget by remember { mutableStateOf<File?>(null) }
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -205,6 +206,53 @@ fun AnimStudioApp() {
         }
     }
 
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            val name = state.projectName
+            val doc = state.snapshotDocument()
+            val bytes = state.imageBytesCopy()
+            thread {
+                try {
+                    val outStream = context.contentResolver.openOutputStream(uri)
+                    if (outStream == null) {
+                        mainHandler.post { notice = "Não foi possível escrever o ficheiro." }
+                    } else {
+                        outStream.use { ProjectStore.writeTo(it, name, doc, bytes) }
+                        mainHandler.post { notice = "Projeto exportado." }
+                    }
+                } catch (e: Exception) {
+                    mainHandler.post { notice = "Erro ao exportar o projeto." }
+                }
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            thread {
+                try {
+                    val input = context.contentResolver.openInputStream(uri)
+                    if (input == null) {
+                        mainHandler.post { notice = "Não foi possível abrir o ficheiro." }
+                    } else {
+                        val loaded = input.use { ProjectStore.readFrom(it) }
+                        mainHandler.post {
+                            state.loadDocument(loaded.doc, loaded.images, loaded.bytes, loaded.name, false)
+                            view.reset()
+                            notice = "Projeto importado. Guarda-o para o manter na app."
+                        }
+                    }
+                } catch (e: Exception) {
+                    mainHandler.post { notice = "O ficheiro não é um projeto AnimStudio válido." }
+                }
+            }
+        }
+    }
+
     val style = ShapeStyle(
         strokeColor = strokeColor,
         strokeWidth = if (hasStroke) width else 0f,
@@ -285,6 +333,13 @@ fun AnimStudioApp() {
                         ToolButton("Guardar como") {
                             dialogText = if (state.projectName == "Sem título") "" else state.projectName
                             dialogMode = 4
+                        }
+                        ToolButton("Palco") { showStage = true }
+                        ToolButton("Exportar") {
+                            exportLauncher.launch(ProjectStore.safeName(state.projectName) + ".anim")
+                        }
+                        ToolButton("Importar") {
+                            guard { importLauncher.launch(arrayOf("*/*")) }
                         }
                     }
                 }
@@ -477,6 +532,17 @@ fun AnimStudioApp() {
                                 )
                             }
                         }
+                    }
+                )
+            }
+
+            if (showStage) {
+                StageDialog(
+                    current = state.settings,
+                    onChange = { state.updateSettings(it) },
+                    onDismiss = {
+                        showStage = false
+                        view.reset()
                     }
                 )
             }

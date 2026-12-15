@@ -23,7 +23,11 @@ class DrawingState {
 
     var activeId by mutableIntStateOf(-1)
     var selected by mutableIntStateOf(-1)
-    var paperSize by mutableStateOf(Size(1f, 1f))
+    var settings by mutableStateOf(ProjectSettings())
+        private set
+
+    val paperSize: Size
+        get() = Size(settings.width.toFloat(), settings.height.toFloat())
 
     var projectName by mutableStateOf("Sem título")
     var revision by mutableIntStateOf(0)
@@ -92,7 +96,12 @@ class DrawingState {
 
     // ---------- Projeto ----------
 
-    fun snapshotDocument(): DocData = DocData(layers.toList(), activeId, nextId, nextImageId)
+    fun updateSettings(s: ProjectSettings) {
+        settings = s
+        revision += 1
+    }
+
+    fun snapshotDocument(): DocData = DocData(layers.toList(), activeId, nextId, nextImageId, settings)
 
     fun imageBytesCopy(): Map<Int, ByteArray> = HashMap(imageBytes)
 
@@ -113,6 +122,7 @@ class DrawingState {
         val maxId = list.maxOf { it.id }
         nextId = maxOf(doc.nextId, maxId + 1)
         activeId = if (list.any { it.id == doc.activeId }) doc.activeId else list[0].id
+        settings = doc.settings
 
         images.clear()
         images.putAll(imgs)

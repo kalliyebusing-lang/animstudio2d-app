@@ -8,6 +8,7 @@ import com.animstudio.engine.DrawingState
 import com.animstudio.engine.LayerType
 import com.animstudio.engine.NO_PARENT
 import com.animstudio.engine.ProjectCodec
+import com.animstudio.engine.ProjectSettings
 import com.animstudio.engine.ShapeData
 import com.animstudio.engine.ShapeStyle
 import com.animstudio.engine.Shapes
@@ -96,7 +97,7 @@ class DrawingStateTest {
     fun transformacaoInversa() {
         val s = DrawingState()
         assertEquals(Offset(3f, 4f), s.toActiveLocal(Offset(3f, 4f)))
-        s.paperSize = Size(10f, 10f)
+        s.updateSettings(ProjectSettings(width = 10, height = 10))
         s.updateActive { it.copy(scale = 2f) }
         assertEquals(Offset(7.5f, 7.5f), s.toActiveLocal(Offset(10f, 10f)))
     }
@@ -128,5 +129,27 @@ class DrawingStateTest {
         assertFalse(t.dirty)
         t.addElement(stroke())
         assertTrue(t.dirty)
+    }
+
+    @Test
+    fun palcoIdaEVolta() {
+        val s = DrawingState()
+        s.updateSettings(ProjectSettings(width = 800, height = 600, background = Color.Black))
+        val d = ProjectCodec.decode(ProjectCodec.encode("P", s.snapshotDocument()))
+        assertEquals(800, d.doc.settings.width)
+        assertEquals(600, d.doc.settings.height)
+        assertEquals(Color.Black, d.doc.settings.background)
+        val u = DrawingState()
+        u.loadDocument(d.doc, emptyMap(), emptyMap(), d.name, true)
+        assertEquals(800, u.settings.width)
+    }
+
+    @Test
+    fun projetoAntigoVersao1AbreComPalcoVertical() {
+        val json = """{"format":"animstudio","version":1,"name":"Velho","layers":[]}"""
+        val d = ProjectCodec.decode(json)
+        assertEquals("Velho", d.name)
+        assertEquals(720, d.doc.settings.width)
+        assertEquals(1280, d.doc.settings.height)
     }
 }

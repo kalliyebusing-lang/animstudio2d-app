@@ -9,9 +9,11 @@ import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -33,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -68,24 +71,27 @@ fun DrawingCanvas(
     val widthNow by rememberUpdatedState(brushWidth)
     val sidesNow by rememberUpdatedState(sides)
     val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
 
     Box(
         modifier = modifier
             .background(Color(0xFF8A8A8A))
             .clipToBounds()
-            .onSizeChanged { state.paperSize = Size(it.width.toFloat(), it.height.toFloat()) }
+            .onSizeChanged { view.viewport = Size(it.width.toFloat(), it.height.toFloat()) }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val toolAtStart = toolNow
-                    val pw0 = view.toCanvas(down.position, center)
+                    val pw0 = view.toStage(down.position, state.paperSize)
                     val blocked = if (toolAtStart == Tool.MOVE) !state.canMove else !state.canDraw
                     var multi = false
                     var target: DragTarget? = null
                     var penAdded = false
                     var prevW = pw0
                     state.live.clear()
+
+                    fun k(): Float = view.scale * view.fit(state.paperSize) * state.activeChainScale()
 
                     if (!blocked) {
                         val p0 = state.toActiveLocal(pw0)
@@ -102,7 +108,7 @@ fun DrawingCanvas(
                                 penAdded = true
                             }
                             Tool.EDIT -> {
-                                val hit = state.hitTest(p0, 36f / (view.scale * state.activeChainScale()))
+                                val hit = state.hitTest(p0, 36f / k())
                                 target = hit
                                 if (hit != null) {
                                     state.selected = hit.element
@@ -140,7 +146,7 @@ fun DrawingCanvas(
                         } else if (!multi && !blocked) {
                             val change = event.changes.firstOrNull { it.pressed }
                             if (change != null) {
-                                val pw = view.toCanvas(change.position, center)
+                                val pw = view.toStage(change.position, state.paperSize)
                                 val p = state.toActiveLocal(pw)
                                 when (toolAtStart) {
                                     Tool.PENCIL, Tool.ERASER -> {
@@ -152,12 +158,12 @@ fun DrawingCanvas(
                                         }
                                     }
                                     Tool.PEN -> {
-                                        state.penDrag(p, 6f / (view.scale * state.activeChainScale()))
+                                        state.penDrag(p, 6f / k())
                                     }
                                     Tool.EDIT -> {
                                         val t = target
                                         if (t != null) {
-                                            state.moveTarget(t, p, 8f / (view.scale * state.activeChainScale()))
+                                            state.moveTarget(t, p, 8f / k())
                                         }
                                     }
                                     Tool.MOVE -> {
@@ -188,7 +194,7 @@ fun DrawingCanvas(
                                 if (state.live.size == 2) {
                                     val nodes = shapeNodes(
                                         toolAtStart, state.live[0], state.live[1],
-                                        sidesNow, 4f / (view.scale * state.activeChainScale())
+                                        sidesNow, 4f / k()
                                     )
                                     if (nodes != null) {
                                         state.addElement(
@@ -207,19 +213,26 @@ fun DrawingCanvas(
                     }
                     state.live.clear()
                 }
-            }
+            },
+        contentAlignment = Alignment.Center
     ) {
+        val stage = state.paperSize
+        val wDp = with(density) { stage.width.toDp() }
+        val hDp = with(density) { stage.height.toDp() }
+
         Box(
             Modifier
-                .fillMaxSize()
+                .requiredSize(wDp, hDp)
                 .graphicsLayer {
-                    scaleX = view.scale
-                    scaleY = view.scale
+                    val f = view.scale * view.fit(state.paperSize)
+                    scaleX = f
+                    scaleY = f
                     rotationZ = view.rotation
                     translationX = view.translation.x
                     translationY = view.translation.y
+                    clip = true
                 }
-                .background(Color.White)
+                .background(state.settings.background)
         ) {
             Canvas(
                 Modifier
@@ -266,7 +279,7 @@ fun DrawingCanvas(
             Canvas(Modifier.fillMaxSize()) {
                 val act = state.active
                 if (act != null) {
-                    val unit = 1f / (view.scale * state.chainScale(act))
+                    val unit = 1f / (view.scale * view.fit(state.paperSize) * state.chainScale(act))
                     withChain(state, act) {
                         if (tool == Tool.EDIT) {
                             val sel = act.elements.getOrNull(state.selected)

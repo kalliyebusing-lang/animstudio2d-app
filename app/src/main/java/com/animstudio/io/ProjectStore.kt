@@ -11,6 +11,8 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -48,10 +50,8 @@ object ProjectStore {
             .sortedByDescending { it.lastModified() }
     }
 
-    fun write(file: File, name: String, doc: DocData, imageBytes: Map<Int, ByteArray>) {
-        file.parentFile?.mkdirs()
-        val tmp = File(file.path + ".tmp")
-        ZipOutputStream(BufferedOutputStream(FileOutputStream(tmp))).use { zip ->
+    fun writeTo(out: OutputStream, name: String, doc: DocData, imageBytes: Map<Int, ByteArray>) {
+        ZipOutputStream(BufferedOutputStream(out)).use { zip ->
             zip.setLevel(1)
             zip.putNextEntry(ZipEntry("project.json"))
             zip.write(ProjectCodec.encode(name, doc).toByteArray(Charsets.UTF_8))
@@ -64,16 +64,22 @@ object ProjectStore {
                 zip.closeEntry()
             }
         }
+    }
+
+    fun write(file: File, name: String, doc: DocData, imageBytes: Map<Int, ByteArray>) {
+        file.parentFile?.mkdirs()
+        val tmp = File(file.path + ".tmp")
+        FileOutputStream(tmp).use { writeTo(it, name, doc, imageBytes) }
         if (!tmp.renameTo(file)) {
             file.delete()
             tmp.renameTo(file)
         }
     }
 
-    fun read(file: File): LoadedProject {
+    fun readFrom(input: InputStream): LoadedProject {
         var json: String? = null
         val bytes = HashMap<Int, ByteArray>()
-        ZipInputStream(BufferedInputStream(FileInputStream(file))).use { zip ->
+        ZipInputStream(BufferedInputStream(input)).use { zip ->
             var e = zip.nextEntry
             while (e != null) {
                 val entryName = e.name
@@ -95,4 +101,6 @@ object ProjectStore {
         }
         return LoadedProject(decoded.name, decoded.doc, images, bytes)
     }
+
+    fun read(file: File): LoadedProject = FileInputStream(file).use { readFrom(it) }
 }
