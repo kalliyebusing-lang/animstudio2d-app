@@ -133,6 +133,7 @@ object ProjectCodec {
                 o.put("color", e.color.toArgb())
                 o.put("width", e.width.toDouble())
                 o.put("erase", e.erase)
+                o.put("brush", e.brush)
                 val pts = JSONArray()
                 for (p in e.points) {
                     pts.put(p.x.toDouble())
@@ -173,7 +174,8 @@ object ProjectCodec {
                     points = pts,
                     color = Color(o.getInt("color")),
                     width = o.getDouble("width").toFloat(),
-                    erase = o.optBoolean("erase", false)
+                    erase = o.optBoolean("erase", false),
+                    brush = o.optInt("brush", 0)
                 )
             }
             "shape" -> {

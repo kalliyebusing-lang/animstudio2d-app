@@ -152,4 +152,34 @@ class DrawingStateTest {
         assertEquals(720, d.doc.settings.width)
         assertEquals(1280, d.doc.settings.height)
     }
+
+    @Test
+    fun editarPontosDeUmaForma() {
+        val s = DrawingState()
+        s.addElement(ShapeData(Shapes.rect(Offset(0f, 0f), Offset(10f, 10f)), true, ShapeStyle()))
+        s.selected = 0
+        s.selectedNode = 0
+        s.addNodeAfterSelected()
+        assertEquals(5, (s.elements[0] as ShapeData).nodes.size)
+        assertEquals(1, s.selectedNode)
+        s.removeSelectedNode()
+        assertEquals(4, (s.elements[0] as ShapeData).nodes.size)
+        s.selectedNode = 0
+        s.smoothSelectedNode()
+        val n0 = (s.elements[0] as ShapeData).nodes[0]
+        assertTrue(n0.inHandle != n0.anchor)
+        s.cornerSelectedNode()
+        val n1 = (s.elements[0] as ShapeData).nodes[0]
+        assertEquals(n1.anchor, n1.inHandle)
+        s.toggleClosedSelected()
+        assertFalse((s.elements[0] as ShapeData).closed)
+    }
+
+    @Test
+    fun pincelIdaEVolta() {
+        val s = DrawingState()
+        s.addElement(StrokeData(listOf(Offset(0f, 0f), Offset(1f, 1f)), Color.Black, 4f, false, 2))
+        val d = ProjectCodec.decode(ProjectCodec.encode("P", s.snapshotDocument()))
+        assertEquals(2, (d.doc.layers[0].elements[0] as StrokeData).brush)
+    }
 }

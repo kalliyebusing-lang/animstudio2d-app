@@ -30,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,7 +69,8 @@ private val toolList = listOf(
     Tool.STAR to "Estrela",
     Tool.PEN to "Caneta",
     Tool.EDIT to "Editar",
-    Tool.MOVE to "Mover"
+    Tool.MOVE to "Mover",
+    Tool.PICK to "Conta-gotas"
 )
 
 @Composable
@@ -90,6 +92,9 @@ fun AnimStudioApp() {
     var width by remember { mutableFloatStateOf(6f) }
     var opacity by remember { mutableFloatStateOf(1f) }
     var sides by remember { mutableIntStateOf(5) }
+    var brush by remember { mutableIntStateOf(0) }
+    var showColorPicker by remember { mutableStateOf(false) }
+    val recentColors = remember { mutableStateListOf<Color>() }
     var colorTarget by remember { mutableStateOf(ColorTarget.CONTORNO) }
     var panelOpen by remember { mutableStateOf(true) }
     var layersOpen by remember { mutableStateOf(false) }
@@ -259,7 +264,8 @@ fun AnimStudioApp() {
         fillMode = fillMode,
         fillColor = fillColor,
         fillColor2 = fillColor2,
-        opacity = opacity
+        opacity = opacity,
+        brush = brush
     )
 
     fun selectTool(t: Tool) {
@@ -276,9 +282,22 @@ fun AnimStudioApp() {
         ColorTarget.COR2 -> fillColor2
     }
 
+    fun setTargetColor(c: Color, save: Boolean) {
+        when (colorTarget) {
+            ColorTarget.CONTORNO -> strokeColor = c
+            ColorTarget.PREENCHIMENTO -> fillColor = c
+            ColorTarget.COR2 -> fillColor2 = c
+        }
+        if (save && c !in palette) {
+            recentColors.remove(c)
+            recentColors.add(0, c)
+            while (recentColors.size > 8) recentColors.removeAt(recentColors.lastIndex)
+        }
+    }
+
     val hint = when {
         tool == Tool.MOVE && !state.canMove -> "A camada ativa está oculta ou bloqueada."
-        tool != Tool.MOVE && !state.canDraw -> "Para desenhar, ativa uma camada vetorial visível e livre."
+        tool != Tool.MOVE && tool != Tool.PICK && !state.canDraw -> "Para desenhar, ativa uma camada vetorial visível e livre."
         else -> notice
     }
 
@@ -366,6 +385,21 @@ fun AnimStudioApp() {
                             ToolButton("Eliminar", enabled = state.selected >= 0) {
                                 state.deleteSelected()
                             }
+                            ToolButton("+ Ponto", enabled = state.selectedNode >= 0) {
+                                state.addNodeAfterSelected()
+                            }
+                            ToolButton("- Ponto", enabled = state.selectedNode >= 0) {
+                                state.removeSelectedNode()
+                            }
+                            ToolButton("Suavizar", enabled = state.selectedNode >= 0) {
+                                state.smoothSelectedNode()
+                            }
+                            ToolButton("Canto", enabled = state.selectedNode >= 0) {
+                                state.cornerSelectedNode()
+                            }
+                            ToolButton("Abrir/Fechar", enabled = state.selected >= 0) {
+                                state.toggleClosedSelected()
+                            }
                         }
                     }
                     Tool.POLYGON, Tool.STAR -> {
@@ -390,6 +424,7 @@ fun AnimStudioApp() {
                     style = style,
                     brushWidth = width,
                     sides = sides,
+                    onPick = { c -> setTargetColor(c, true) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -432,6 +467,14 @@ fun AnimStudioApp() {
                         ToolButton(if (hasStroke) "Contorno: sim" else "Contorno: não") {
                             hasStroke = !hasStroke
                         }
+                        ToolButton("Mais cores") { showColorPicker = true }
+                        ToolButton(
+                            when (brush) {
+                                1 -> "Pincel: quadrado"
+                                2 -> "Pincel: pontilhado"
+                                else -> "Pincel: redondo"
+                            }
+                        ) { brush = (brush + 1) % 3 }
                         ToolButton(
                             when (fillMode) {
                                 FillMode.NONE -> "Preench.: nenhum"
@@ -443,7 +486,7 @@ fun AnimStudioApp() {
                         }
                     }
                     ScrollRow {
-                        palette.forEach { c ->
+                        (palette + recentColors).forEach { c ->
                             val chosen = c == targetColor
                             Box(
                                 Modifier
@@ -458,13 +501,7 @@ fun AnimStudioApp() {
                                         ),
                                         CircleShape
                                     )
-                                    .clickable {
-                                        when (colorTarget) {
-                                            ColorTarget.CONTORNO -> strokeColor = c
-                                            ColorTarget.PREENCHIMENTO -> fillColor = c
-                                            ColorTarget.COR2 -> fillColor2 = c
-                                        }
-                                    }
+                                    .clickable { setTargetColor(c, false) }
                             )
                         }
                     }
@@ -533,6 +570,14 @@ fun AnimStudioApp() {
                             }
                         }
                     }
+                )
+            }
+
+            if (showColorPicker) {
+                ColorPickerDialog(
+                    initial = targetColor,
+                    onPick = { c -> setTargetColor(c, true) },
+                    onDismiss = { showColorPicker = false }
                 )
             }
 

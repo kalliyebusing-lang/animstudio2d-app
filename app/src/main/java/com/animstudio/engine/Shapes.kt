@@ -9,7 +9,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-enum class Tool { PENCIL, ERASER, LINE, RECT, ELLIPSE, POLYGON, STAR, PEN, EDIT, MOVE }
+enum class Tool { PENCIL, ERASER, LINE, RECT, ELLIPSE, POLYGON, STAR, PEN, EDIT, MOVE, PICK }
 
 enum class FillMode { NONE, SOLID, GRADIENT }
 
@@ -30,7 +30,8 @@ data class ShapeStyle(
     val fillMode: FillMode = FillMode.NONE,
     val fillColor: Color = Color(0xFF1E88E5),
     val fillColor2: Color = Color(0xFFFDD835),
-    val opacity: Float = 1f
+    val opacity: Float = 1f,
+    val brush: Int = 0
 )
 
 sealed interface Element
@@ -39,7 +40,8 @@ data class StrokeData(
     val points: List<Offset>,
     val color: Color,
     val width: Float,
-    val erase: Boolean
+    val erase: Boolean,
+    val brush: Int = 0
 ) : Element
 
 data class ShapeData(

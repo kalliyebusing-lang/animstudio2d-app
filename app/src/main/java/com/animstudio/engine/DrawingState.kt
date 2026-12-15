@@ -22,7 +22,14 @@ class DrawingState {
     val imageBytes = HashMap<Int, ByteArray>()
 
     var activeId by mutableIntStateOf(-1)
-    var selected by mutableIntStateOf(-1)
+    private var selectedState by mutableIntStateOf(-1)
+    var selected: Int
+        get() = selectedState
+        set(value) {
+            if (value != selectedState) selectedNode = -1
+            selectedState = value
+        }
+    var selectedNode by mutableIntStateOf(-1)
     var settings by mutableStateOf(ProjectSettings())
         private set
 
@@ -333,6 +340,110 @@ class DrawingState {
             list.removeAt(selected)
             replaceLayer(l.id) { it.copy(elements = list) }
             selected = -1
+        }
+    }
+
+    // ---------- Edição de pontos avançada ----------
+
+    private fun mid(a: Offset, b: Offset): Offset = (a + b) / 2f
+
+    fun moveSelectedShapeBy(delta: Offset) {
+        val l = active ?: return
+        val s = l.elements.getOrNull(selected) as? ShapeData ?: return
+        val nodes = s.nodes.map { BezierNode(it.anchor + delta, it.inHandle + delta, it.outHandle + delta) }
+        val list = l.elements.toMutableList()
+        list[selected] = s.copy(nodes = nodes)
+        replaceLayer(l.id) { it.copy(elements = list) }
+    }
+
+    private fun editSelectedShape(f: (ShapeData) -> ShapeData): Boolean {
+        val l = active ?: return false
+        val s = l.elements.getOrNull(selected) as? ShapeData ?: return false
+        val n = f(s)
+        if (n == s) return false
+        snapshot()
+        val list = l.elements.toMutableList()
+        list[selected] = n
+        replaceLayer(l.id) { it.copy(elements = list) }
+        return true
+    }
+
+    fun addNodeAfterSelected() {
+        val i = selectedNode
+        var newIndex = -1
+        val ok = editSelectedShape { s ->
+            val n = s.nodes.size
+            if (i < 0 || i >= n) return@editSelectedShape s
+            val hasNext = s.closed || i < n - 1
+            if (!hasNext) return@editSelectedShape s
+            val j = (i + 1) % n
+            val a = s.nodes[i]
+            val b = s.nodes[j]
+            val q0 = mid(a.anchor, a.outHandle)
+            val q1 = mid(a.outHandle, b.inHandle)
+            val q2 = mid(b.inHandle, b.anchor)
+            val r0 = mid(q0, q1)
+            val r1 = mid(q1, q2)
+            val m = mid(r0, r1)
+            val list = s.nodes.toMutableList()
+            list[i] = a.copy(outHandle = q0)
+            list[j] = b.copy(inHandle = q2)
+            list.add(i + 1, BezierNode(m, r0, r1))
+            newIndex = i + 1
+            s.copy(nodes = list)
+        }
+        if (ok) selectedNode = newIndex
+    }
+
+    fun removeSelectedNode() {
+        val i = selectedNode
+        val ok = editSelectedShape { s ->
+            val minNodes = if (s.closed) 3 else 2
+            if (i < 0 || i >= s.nodes.size || s.nodes.size <= minNodes) return@editSelectedShape s
+            val list = s.nodes.toMutableList()
+            list.removeAt(i)
+            s.copy(nodes = list)
+        }
+        if (ok) selectedNode = -1
+    }
+
+    fun smoothSelectedNode() {
+        val i = selectedNode
+        editSelectedShape { s ->
+            val n = s.nodes.size
+            if (i < 0 || i >= n) return@editSelectedShape s
+            val cur = s.nodes[i]
+            val hasPrev = s.closed || i > 0
+            val hasNext = s.closed || i < n - 1
+            val prev = if (hasPrev) s.nodes[(i - 1 + n) % n].anchor else cur.anchor
+            val next = if (hasNext) s.nodes[(i + 1) % n].anchor else cur.anchor
+            val t = (next - prev) / 6f
+            val updated = when {
+                hasPrev && hasNext -> cur.copy(inHandle = cur.anchor - t, outHandle = cur.anchor + t)
+                hasNext -> cur.copy(inHandle = cur.anchor, outHandle = cur.anchor + (next - cur.anchor) / 3f)
+                hasPrev -> cur.copy(inHandle = cur.anchor + (prev - cur.anchor) / 3f, outHandle = cur.anchor)
+                else -> cur
+            }
+            val list = s.nodes.toMutableList()
+            list[i] = updated
+            s.copy(nodes = list)
+        }
+    }
+
+    fun cornerSelectedNode() {
+        val i = selectedNode
+        editSelectedShape { s ->
+            if (i < 0 || i >= s.nodes.size) return@editSelectedShape s
+            val cur = s.nodes[i]
+            val list = s.nodes.toMutableList()
+            list[i] = cur.copy(inHandle = cur.anchor, outHandle = cur.anchor)
+            s.copy(nodes = list)
+        }
+    }
+
+    fun toggleClosedSelected() {
+        editSelectedShape { s ->
+            if (!s.closed && s.nodes.size < 3) s else s.copy(closed = !s.closed)
         }
     }
 

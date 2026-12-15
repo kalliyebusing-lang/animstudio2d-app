@@ -26,10 +26,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -40,7 +43,9 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntSize
 import com.animstudio.engine.BezierNode
 import com.animstudio.engine.DragTarget
@@ -64,12 +69,14 @@ fun DrawingCanvas(
     style: ShapeStyle,
     brushWidth: Float,
     sides: Int,
+    onPick: (Color) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val toolNow by rememberUpdatedState(tool)
     val styleNow by rememberUpdatedState(style)
     val widthNow by rememberUpdatedState(brushWidth)
     val sidesNow by rememberUpdatedState(sides)
+    val onPickNow by rememberUpdatedState(onPick)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
 
@@ -84,11 +91,18 @@ fun DrawingCanvas(
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val toolAtStart = toolNow
                     val pw0 = view.toStage(down.position, state.paperSize)
-                    val blocked = if (toolAtStart == Tool.MOVE) !state.canMove else !state.canDraw
+                    val blocked = when (toolAtStart) {
+                        Tool.MOVE -> !state.canMove
+                        Tool.PICK -> false
+                        else -> !state.canDraw
+                    }
                     var multi = false
                     var target: DragTarget? = null
                     var penAdded = false
                     var prevW = pw0
+                    var shapeDrag = false
+                    var shapeMoved = false
+                    var lastLocal = Offset.Zero
                     state.live.clear()
 
                     fun k(): Float = view.scale * view.fit(state.paperSize) * state.activeChainScale()
@@ -96,6 +110,9 @@ fun DrawingCanvas(
                     if (!blocked) {
                         val p0 = state.toActiveLocal(pw0)
                         when (toolAtStart) {
+                            Tool.PICK -> {
+                                onPickNow(sampleStageColor(state, measurer, density, pw0))
+                            }
                             Tool.PENCIL, Tool.ERASER -> {
                                 state.live.add(p0)
                             }
@@ -112,9 +129,19 @@ fun DrawingCanvas(
                                 target = hit
                                 if (hit != null) {
                                     state.selected = hit.element
+                                    state.selectedNode = hit.node
                                     state.beginEdit()
                                 } else {
-                                    state.selected = -1
+                                    val idx = pickShape(state, p0, 28f / k())
+                                    if (idx >= 0) {
+                                        state.selected = idx
+                                        state.selectedNode = -1
+                                        shapeDrag = true
+                                        lastLocal = p0
+                                        state.beginEdit()
+                                    } else {
+                                        state.selected = -1
+                                    }
                                 }
                             }
                             Tool.MOVE -> {
@@ -164,11 +191,20 @@ fun DrawingCanvas(
                                         val t = target
                                         if (t != null) {
                                             state.moveTarget(t, p, 8f / k())
+                                        } else if (shapeDrag) {
+                                            if (shapeMoved || (p - lastLocal).getDistance() >= 8f / k()) {
+                                                shapeMoved = true
+                                                state.moveSelectedShapeBy(p - lastLocal)
+                                                lastLocal = p
+                                            }
                                         }
                                     }
                                     Tool.MOVE -> {
                                         state.moveActiveBy(pw - prevW)
                                         prevW = pw
+                                    }
+                                    Tool.PICK -> {
+                                        onPickNow(sampleStageColor(state, measurer, density, pw))
                                     }
                                 }
                                 change.consume()
@@ -185,7 +221,8 @@ fun DrawingCanvas(
                                             points = state.live.toList(),
                                             color = styleNow.strokeColor.copy(alpha = styleNow.opacity),
                                             width = widthNow,
-                                            erase = toolAtStart == Tool.ERASER
+                                            erase = toolAtStart == Tool.ERASER,
+                                            brush = styleNow.brush
                                         )
                                     )
                                 }
@@ -207,7 +244,7 @@ fun DrawingCanvas(
                                     }
                                 }
                             }
-                            Tool.PEN, Tool.EDIT, Tool.MOVE -> {
+                            Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK -> {
                             }
                         }
                     }
@@ -249,7 +286,7 @@ fun DrawingCanvas(
                                 Tool.PENCIL, Tool.ERASER -> {
                                     val c = if (tool == Tool.ERASER) Color(0x66000000)
                                     else style.strokeColor.copy(alpha = style.opacity)
-                                    drawStrokeData(StrokeData(state.live.toList(), c, brushWidth, false))
+                                    drawStrokeData(StrokeData(state.live.toList(), c, brushWidth, false, style.brush))
                                 }
                                 Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.STAR -> {
                                     if (state.live.size == 2) {
@@ -259,7 +296,7 @@ fun DrawingCanvas(
                                         }
                                     }
                                 }
-                                Tool.PEN, Tool.EDIT, Tool.MOVE -> {
+                                Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK -> {
                                 }
                             }
                         }
@@ -284,7 +321,7 @@ fun DrawingCanvas(
                         if (tool == Tool.EDIT) {
                             val sel = act.elements.getOrNull(state.selected)
                             if (sel is ShapeData) {
-                                drawNodes(sel.nodes, unit)
+                                drawNodes(sel.nodes, unit, state.selectedNode)
                             }
                         }
                         if (state.penNodes.isNotEmpty()) {
@@ -433,7 +470,16 @@ private fun DrawScope.drawStrokeData(s: StrokeData) {
     drawPath(
         path = buildFreehandPath(s.points),
         color = if (s.erase) Color.Black else s.color,
-        style = Stroke(width = s.width, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        style = Stroke(
+            width = s.width,
+            cap = if (s.brush == 1 && !s.erase) StrokeCap.Square else StrokeCap.Round,
+            join = StrokeJoin.Round,
+            pathEffect = if (s.brush == 2 && !s.erase) {
+                PathEffect.dashPathEffect(floatArrayOf(1f, s.width * 1.8f))
+            } else {
+                null
+            }
+        ),
         blendMode = if (s.erase) BlendMode.Clear else BlendMode.SrcOver
     )
 }
@@ -471,7 +517,7 @@ private fun DrawScope.drawShape(s: ShapeData) {
     }
 }
 
-private fun DrawScope.drawNodes(nodes: List<BezierNode>, unit: Float) {
+private fun DrawScope.drawNodes(nodes: List<BezierNode>, unit: Float, highlight: Int = -1) {
     val blue = Color(0xFF1E88E5)
     nodes.forEach { n ->
         if (n.inHandle != n.anchor) {
@@ -483,10 +529,10 @@ private fun DrawScope.drawNodes(nodes: List<BezierNode>, unit: Float) {
             drawCircle(blue, radius = 4f * unit, center = n.outHandle)
         }
     }
-    nodes.forEach { n ->
+    nodes.forEachIndexed { idx, n ->
         val topLeft = n.anchor - Offset(5f * unit, 5f * unit)
         val box = Size(10f * unit, 10f * unit)
-        drawRect(Color.White, topLeft = topLeft, size = box)
+        drawRect(if (idx == highlight) blue else Color.White, topLeft = topLeft, size = box)
         drawRect(blue, topLeft = topLeft, size = box, style = Stroke(width = 2f * unit))
     }
 }
@@ -531,4 +577,28 @@ private fun buildFreehandPath(pts: List<Offset>): Path {
     }
     path.lineTo(pts.last().x, pts.last().y)
     return path
+}
+
+
+// ---------- Conta-gotas ----------
+
+private fun sampleStageColor(
+    state: DrawingState,
+    measurer: TextMeasurer,
+    density: Density,
+    p: Offset
+): Color {
+    val x = p.x.toInt().coerceIn(0, state.settings.width - 1)
+    val y = p.y.toInt().coerceIn(0, state.settings.height - 1)
+    val bmp = ImageBitmap(1, 1)
+    val canvas = androidx.compose.ui.graphics.Canvas(bmp)
+    CanvasDrawScope().draw(density, LayoutDirection.Ltr, canvas, state.paperSize) {
+        drawRect(state.settings.background)
+        translate(left = -x.toFloat(), top = -y.toFloat()) {
+            drawAllLayers(state, measurer)
+        }
+    }
+    val buf = IntArray(1)
+    bmp.readPixels(buf, 0, 0, 1, 1)
+    return Color(buf[0])
 }
