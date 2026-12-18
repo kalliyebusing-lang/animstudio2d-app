@@ -63,6 +63,7 @@ private val toolList = listOf(
     Tool.PENCIL to "Lápis",
     Tool.ERASER to "Borracha",
     Tool.PICK to "Conta-gotas",
+    Tool.BUCKET to "Balde",
     Tool.LINE to "Linha",
     Tool.RECT to "Retângulo",
     Tool.ELLIPSE to "Elipse",
@@ -274,6 +275,7 @@ fun AnimStudioApp() {
         }
         tool = t
         notice = ""
+        if (t == Tool.BUCKET) colorTarget = ColorTarget.PREENCHIMENTO
     }
 
     val targetColor = when (colorTarget) {
@@ -425,6 +427,7 @@ fun AnimStudioApp() {
                     brushWidth = width,
                     sides = sides,
                     onPick = { c -> setTargetColor(c, true) },
+                    onNotice = { notice = it },
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)

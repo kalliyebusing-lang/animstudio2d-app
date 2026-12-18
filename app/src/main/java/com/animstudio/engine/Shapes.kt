@@ -9,7 +9,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-enum class Tool { PENCIL, ERASER, LINE, RECT, ELLIPSE, POLYGON, STAR, PEN, EDIT, MOVE, PICK }
+enum class Tool { PENCIL, ERASER, LINE, RECT, ELLIPSE, POLYGON, STAR, PEN, EDIT, MOVE, PICK, BUCKET }
 
 enum class FillMode { NONE, SOLID, GRADIENT }
 

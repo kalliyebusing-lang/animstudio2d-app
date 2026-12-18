@@ -70,6 +70,7 @@ fun DrawingCanvas(
     brushWidth: Float,
     sides: Int,
     onPick: (Color) -> Unit = {},
+    onNotice: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val toolNow by rememberUpdatedState(tool)
@@ -77,6 +78,7 @@ fun DrawingCanvas(
     val widthNow by rememberUpdatedState(brushWidth)
     val sidesNow by rememberUpdatedState(sides)
     val onPickNow by rememberUpdatedState(onPick)
+    val onNoticeNow by rememberUpdatedState(onNotice)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
 
@@ -112,6 +114,8 @@ fun DrawingCanvas(
                         when (toolAtStart) {
                             Tool.PICK -> {
                                 onPickNow(sampleStageColor(state, measurer, density, pw0))
+                            }
+                            Tool.BUCKET -> {
                             }
                             Tool.PENCIL, Tool.ERASER -> {
                                 state.live.add(p0)
@@ -206,6 +210,8 @@ fun DrawingCanvas(
                                     Tool.PICK -> {
                                         onPickNow(sampleStageColor(state, measurer, density, pw))
                                     }
+                                    Tool.BUCKET -> {
+                                    }
                                 }
                                 change.consume()
                             }
@@ -245,6 +251,12 @@ fun DrawingCanvas(
                                 }
                             }
                             Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK -> {
+                            }
+                            Tool.BUCKET -> {
+                                bucketFill(
+                                    state, measurer, density, pw0,
+                                    state.toActiveLocal(pw0), styleNow, onNoticeNow
+                                )
                             }
                         }
                     }
@@ -296,7 +308,7 @@ fun DrawingCanvas(
                                         }
                                     }
                                 }
-                                Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK -> {
+                                Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK, Tool.BUCKET -> {
                                 }
                             }
                         }
@@ -376,7 +388,7 @@ private fun DrawScope.isolated(opacity: Float, force: Boolean, block: DrawScope.
 
 private fun hasErase(l: Layer): Boolean = l.elements.any { it is StrokeData && it.erase }
 
-private fun DrawScope.drawAllLayers(state: DrawingState, measurer: TextMeasurer) {
+internal fun DrawScope.drawAllLayers(state: DrawingState, measurer: TextMeasurer) {
     for (top in state.layers.filter { it.parentId == NO_PARENT }) {
         if (!top.visible) continue
         if (top.type == LayerType.GROUP) {

@@ -4,7 +4,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import com.animstudio.engine.BezierNode
+import com.animstudio.engine.BucketFill
 import com.animstudio.engine.DrawingState
+import com.animstudio.engine.FillMode
 import com.animstudio.engine.LayerType
 import com.animstudio.engine.NO_PARENT
 import com.animstudio.engine.ProjectCodec
@@ -181,5 +183,47 @@ class DrawingStateTest {
         s.addElement(StrokeData(listOf(Offset(0f, 0f), Offset(1f, 1f)), Color.Black, 4f, false, 2))
         val d = ProjectCodec.decode(ProjectCodec.encode("P", s.snapshotDocument()))
         assertEquals(2, (d.doc.layers[0].elements[0] as StrokeData).brush)
+    }
+
+    @Test
+    fun baldeEncontraRegiaoEContorno() {
+        val w = 8
+        val h = 8
+        val px = IntArray(w * h) { 0xFFFFFFFF.toInt() }
+        for (y in 0 until h) px[y * w + 4] = 0xFF000000.toInt()
+        val mask = BucketFill.regionMask(px, w, h, 1, 1, 30)
+        assertEquals(32, mask.count { it })
+
+        val sq = BooleanArray(w * h)
+        for (y in 1..6) for (x in 1..6) sq[y * w + x] = true
+        val poly = BucketFill.simplify(BucketFill.traceContour(sq, w, h), 0.5f)
+        assertEquals(4, poly.size)
+        assertTrue(poly.contains(Offset(1f, 1f)))
+        assertTrue(poly.contains(Offset(7f, 7f)))
+    }
+
+    @Test
+    fun baldeDevolvePoligonoParaAreaFechada() {
+        val w = 12
+        val h = 12
+        val px = IntArray(w * h) { 0xFFFFFFFF.toInt() }
+        for (i in 3..8) {
+            px[3 * w + i] = 0xFF000000.toInt()
+            px[8 * w + i] = 0xFF000000.toInt()
+            px[i * w + 3] = 0xFF000000.toInt()
+            px[i * w + 8] = 0xFF000000.toInt()
+        }
+        val poly = BucketFill.regionPolygon(px, w, h, 5, 5)
+        assertTrue(poly != null && poly.size >= 4)
+    }
+
+    @Test
+    fun baldePintaFormaFechadaEInsereNoFundo() {
+        val s = DrawingState()
+        s.addElement(StrokeData(listOf(Offset(0f, 0f), Offset(1f, 1f)), Color.Black, 2f, false))
+        s.addElementAtBottom(ShapeData(Shapes.rect(Offset(0f, 0f), Offset(5f, 5f)), true, ShapeStyle()))
+        assertTrue(s.elements[0] is ShapeData)
+        s.setShapeFill(0, FillMode.SOLID, Color.Red, Color.Blue)
+        assertEquals(Color.Red, (s.elements[0] as ShapeData).style.fillColor)
     }
 }

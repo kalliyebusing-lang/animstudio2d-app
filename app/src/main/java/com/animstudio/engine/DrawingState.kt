@@ -343,6 +343,21 @@ class DrawingState {
         }
     }
 
+    fun addElementAtBottom(e: Element) {
+        snapshot()
+        replaceLayer(activeId) { it.copy(elements = listOf(e) + it.elements) }
+        selected = -1
+    }
+
+    fun setShapeFill(index: Int, mode: FillMode, c1: Color, c2: Color) {
+        val l = active ?: return
+        val s = l.elements.getOrNull(index) as? ShapeData ?: return
+        snapshot()
+        val list = l.elements.toMutableList()
+        list[index] = s.copy(style = s.style.copy(fillMode = mode, fillColor = c1, fillColor2 = c2))
+        replaceLayer(l.id) { it.copy(elements = list) }
+    }
+
     // ---------- Edição de pontos avançada ----------
 
     private fun mid(a: Offset, b: Offset): Offset = (a + b) / 2f

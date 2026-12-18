@@ -34,7 +34,7 @@ internal object ShapeHit {
         return inPath(outline, p)
     }
 
-    private fun buildPath(s: ShapeData): Path {
+    internal fun buildPath(s: ShapeData): Path {
         val path = Path()
         val n = s.nodes
         path.moveTo(n[0].anchor.x, n[0].anchor.y)
@@ -60,7 +60,7 @@ internal object ShapeHit {
         return path
     }
 
-    private fun inPath(path: Path, p: Offset): Boolean {
+    internal fun inPath(path: Path, p: Offset): Boolean {
         val b = RectF()
         path.computeBounds(b, true)
         if (p.x < b.left || p.x > b.right || p.y < b.top || p.y > b.bottom) return false
@@ -74,4 +74,14 @@ internal object ShapeHit {
         region.setPath(path, clip)
         return region.contains(p.x.toInt(), p.y.toInt())
     }
+}
+
+/** Índice da forma fechada mais acima que contém o ponto p (coordenadas da camada), ou -1. */
+internal fun pickClosedShape(state: DrawingState, p: Offset): Int {
+    val els = state.elements
+    for (i in els.indices.reversed()) {
+        val s = els[i] as? ShapeData ?: continue
+        if (s.closed && s.nodes.size >= 3 && ShapeHit.inPath(ShapeHit.buildPath(s), p)) return i
+    }
+    return -1
 }
