@@ -3,6 +3,8 @@ package com.animstudio.engine
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.animstudio.rig.Bone
+import com.animstudio.rig.IkChain
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -11,12 +13,14 @@ class DocData(
     val activeId: Int,
     val nextId: Int,
     val nextImageId: Int,
-    val settings: ProjectSettings = ProjectSettings()
+    val settings: ProjectSettings = ProjectSettings(),
+    val bones: List<Bone> = emptyList(),
+    val ikChains: List<IkChain> = emptyList()
 )
 
 object ProjectCodec {
     const val FORMAT = "animstudio"
-    const val VERSION = 2
+    const val VERSION = 3
 
     class Decoded(val name: String, val doc: DocData)
 
@@ -35,6 +39,7 @@ object ProjectCodec {
         st.put("durationFrames", doc.settings.durationFrames)
         st.put("background", doc.settings.background.toArgb())
         root.put("settings", st)
+        root.put("rig", rigToJson(doc.bones, doc.ikChains))
         val arr = JSONArray()
         for (l in doc.layers) arr.put(layerToJson(l))
         root.put("layers", arr)
@@ -63,14 +68,127 @@ object ProjectCodec {
         } else {
             ProjectSettings(width = 720, height = 1280)
         }
+        val rig = jsonToRig(root.optJSONObject("rig"))
         val doc = DocData(
             layers = layers,
             activeId = root.optInt("activeId", -1),
             nextId = root.optInt("nextId", 1),
             nextImageId = root.optInt("nextImageId", 1),
-            settings = settings
+            settings = settings,
+            bones = rig.first,
+            ikChains = rig.second
         )
         return Decoded(root.optString("name", "Projeto"), doc)
+    }
+
+    // ---------- Rig ----------
+
+    private fun rigToJson(bones: List<Bone>, chains: List<IkChain>): JSONObject {
+        val o = JSONObject()
+        val ba = JSONArray()
+        for (b in bones) {
+            val j = JSONObject()
+            j.put("id", b.id)
+            j.put("name", b.name)
+            j.put("parentId", b.parentId)
+            j.put("restX", b.restX.toDouble())
+            j.put("restY", b.restY.toDouble())
+            j.put("restAngle", b.restAngle.toDouble())
+            j.put("length", b.length.toDouble())
+            j.put("poseX", b.poseX.toDouble())
+            j.put("poseY", b.poseY.toDouble())
+            j.put("poseAngle", b.poseAngle.toDouble())
+            j.put("poseScale", b.poseScale.toDouble())
+            j.put("visible", b.visible)
+            j.put("locked", b.locked)
+            j.put("control", b.control)
+            j.put("limitRot", b.limitRot)
+            j.put("minRot", b.minRot.toDouble())
+            j.put("maxRot", b.maxRot.toDouble())
+            j.put("limitScale", b.limitScale)
+            j.put("minScale", b.minScale.toDouble())
+            j.put("maxScale", b.maxScale.toDouble())
+            j.put("limitPos", b.limitPos)
+            j.put("maxPos", b.maxPos.toDouble())
+            j.put("aimTargetId", b.aimTargetId)
+            j.put("driverId", b.driverId)
+            j.put("driverFactor", b.driverFactor.toDouble())
+            ba.put(j)
+        }
+        o.put("bones", ba)
+        val ca = JSONArray()
+        for (c in chains) {
+            val j = JSONObject()
+            j.put("id", c.id)
+            j.put("tipId", c.tipId)
+            j.put("length", c.length)
+            j.put("targetBoneId", c.targetBoneId)
+            j.put("pinned", c.pinned)
+            j.put("pinX", c.pinX.toDouble())
+            j.put("pinY", c.pinY.toDouble())
+            j.put("blend", c.blend.toDouble())
+            j.put("enabled", c.enabled)
+            ca.put(j)
+        }
+        o.put("chains", ca)
+        return o
+    }
+
+    private fun jsonToRig(o: JSONObject?): Pair<List<Bone>, List<IkChain>> {
+        if (o == null) return Pair(emptyList(), emptyList())
+        val bones = ArrayList<Bone>()
+        val ba = o.optJSONArray("bones") ?: JSONArray()
+        for (i in 0 until ba.length()) {
+            val j = ba.getJSONObject(i)
+            bones.add(
+                Bone(
+                    id = j.getInt("id"),
+                    name = j.optString("name", "Osso"),
+                    parentId = j.optInt("parentId", -1),
+                    restX = j.optDouble("restX", 0.0).toFloat(),
+                    restY = j.optDouble("restY", 0.0).toFloat(),
+                    restAngle = j.optDouble("restAngle", 0.0).toFloat(),
+                    length = j.optDouble("length", 100.0).toFloat(),
+                    poseX = j.optDouble("poseX", 0.0).toFloat(),
+                    poseY = j.optDouble("poseY", 0.0).toFloat(),
+                    poseAngle = j.optDouble("poseAngle", 0.0).toFloat(),
+                    poseScale = j.optDouble("poseScale", 1.0).toFloat(),
+                    visible = j.optBoolean("visible", true),
+                    locked = j.optBoolean("locked", false),
+                    control = j.optBoolean("control", false),
+                    limitRot = j.optBoolean("limitRot", false),
+                    minRot = j.optDouble("minRot", -90.0).toFloat(),
+                    maxRot = j.optDouble("maxRot", 90.0).toFloat(),
+                    limitScale = j.optBoolean("limitScale", false),
+                    minScale = j.optDouble("minScale", 0.5).toFloat(),
+                    maxScale = j.optDouble("maxScale", 2.0).toFloat(),
+                    limitPos = j.optBoolean("limitPos", false),
+                    maxPos = j.optDouble("maxPos", 100.0).toFloat(),
+                    aimTargetId = j.optInt("aimTargetId", -1),
+                    driverId = j.optInt("driverId", -1),
+                    driverFactor = j.optDouble("driverFactor", 1.0).toFloat()
+                )
+            )
+        }
+        val chains = ArrayList<IkChain>()
+        val ca = o.optJSONArray("chains") ?: JSONArray()
+        for (i in 0 until ca.length()) {
+            val j = ca.getJSONObject(i)
+            chains.add(
+                IkChain(
+                    id = j.getInt("id"),
+                    tipId = j.getInt("tipId"),
+                    length = j.optInt("length", 2),
+                    targetBoneId = j.optInt("targetBoneId", -1),
+                    pinned = j.optBoolean("pinned", false),
+                    pinX = j.optDouble("pinX", 0.0).toFloat(),
+                    pinY = j.optDouble("pinY", 0.0).toFloat(),
+                    blend = j.optDouble("blend", 1.0).toFloat(),
+                    enabled = j.optBoolean("enabled", true)
+                )
+            )
+        }
+        return Pair(bones, chains)
     }
 
     // ---------- Camadas ----------
@@ -91,6 +209,7 @@ object ProjectCodec {
         o.put("imageId", l.imageId)
         o.put("text", l.text)
         o.put("textColor", l.textColor.toArgb())
+        o.put("boundBoneId", l.boundBoneId)
         val els = JSONArray()
         for (e in l.elements) els.put(elementToJson(e))
         o.put("elements", els)
@@ -119,7 +238,8 @@ object ProjectCodec {
             elements = els,
             imageId = o.optInt("imageId", -1),
             text = o.optString("text", ""),
-            textColor = Color(o.optInt("textColor", Color.Black.toArgb()))
+            textColor = Color(o.optInt("textColor", Color.Black.toArgb())),
+            boundBoneId = o.optInt("boundBoneId", -1)
         )
     }
 

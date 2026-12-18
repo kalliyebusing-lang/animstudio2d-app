@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "com.animstudio.app"
-        minSdk = 26
+        minSdk = 27
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"

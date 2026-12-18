@@ -23,5 +23,6 @@ data class Layer(
     val elements: List<Element> = emptyList(),
     val imageId: Int = -1,
     val text: String = "",
-    val textColor: Color = Color.Black
+    val textColor: Color = Color.Black,
+    val boundBoneId: Int = -1
 )

@@ -42,6 +42,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.animstudio.engine.DrawingState
+import com.animstudio.rig.AppMode
+import com.animstudio.rig.PendingAction
 import com.animstudio.engine.FillMode
 import com.animstudio.engine.ShapeStyle
 import com.animstudio.engine.Tool
@@ -269,6 +271,18 @@ fun AnimStudioApp() {
         brush = brush
     )
 
+    fun switchMode(m: AppMode) {
+        if (m == state.mode) return
+        autosave(true)
+        state.cancelPen()
+        state.mode = m
+        state.rigPending = PendingAction.NONE
+        state.rigNotice = ""
+        state.posedView = false
+        tool = if (m == AppMode.RIG) Tool.BONE_EDIT else Tool.PENCIL
+        notice = ""
+    }
+
     fun selectTool(t: Tool) {
         if (tool == Tool.PEN && t != Tool.PEN) {
             state.commitPen(false, style)
@@ -299,7 +313,7 @@ fun AnimStudioApp() {
 
     val hint = when {
         tool == Tool.MOVE && !state.canMove -> "A camada ativa está oculta ou bloqueada."
-        tool != Tool.MOVE && tool != Tool.PICK && !state.canDraw -> "Para desenhar, ativa uma camada vetorial visível e livre."
+        state.mode == AppMode.DRAW && tool != Tool.MOVE && tool != Tool.PICK && !state.canDraw -> "Para desenhar, ativa uma camada vetorial visível e livre."
         else -> notice
     }
 
@@ -307,19 +321,37 @@ fun AnimStudioApp() {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Text(
-                    "AnimStudio 2D v3b · " + state.projectName + (if (state.dirty) " *" else ""),
+                    "AnimStudio 2D v4-rig · " + state.projectName + (if (state.dirty) " *" else ""),
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
-                ScrollRow {
-                    toolList.forEach { (t, label) ->
-                        ToolButton(label, selected = tool == t) { selectTool(t) }
+                ModeBar(state.mode) { m -> switchMode(m) }
+                if (state.mode == AppMode.DRAW) {
+                    ScrollRow {
+                        toolList.forEach { (t, label) ->
+                            ToolButton(label, selected = tool == t) { selectTool(t) }
+                        }
+                    }
+                } else {
+                    ScrollRow {
+                        rigToolList.forEach { (t, label) ->
+                            ToolButton(label, selected = tool == t) {
+                                tool = t
+                                state.posedView = (t == Tool.BONE_POSE)
+                                state.rigPending = PendingAction.NONE
+                                state.rigNotice = ""
+                                notice = ""
+                            }
+                        }
                     }
                 }
                 ScrollRow {
                     ToolButton("Desfazer", enabled = state.canUndo) { state.undo() }
                     ToolButton("Refazer", enabled = state.canRedo) { state.redo() }
-                    ToolButton("Limpar camada", enabled = state.elements.isNotEmpty()) { state.clearActiveLayer() }
+                    ToolButton(
+                        "Limpar camada",
+                        enabled = state.mode == AppMode.DRAW && state.elements.isNotEmpty()
+                    ) { state.clearActiveLayer() }
                     ToolButton("Repor vista") { view.reset() }
                     ToolButton(if (projectOpen) "Ocultar projeto" else "Projeto") { projectOpen = !projectOpen }
                     ToolButton(if (layersOpen) "Ocultar camadas" else "Camadas") { layersOpen = !layersOpen }
@@ -456,7 +488,11 @@ fun AnimStudioApp() {
                     )
                 }
 
-                if (panelOpen) {
+                if (state.mode == AppMode.RIG) {
+                    RigPanel(state)
+                }
+
+                if (panelOpen && state.mode == AppMode.DRAW) {
                     ScrollRow {
                         ToolButton("Mais cores") { showColorPicker = true }
                         ToolButton(

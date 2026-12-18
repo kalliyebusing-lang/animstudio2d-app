@@ -95,7 +95,7 @@ fun DrawingCanvas(
                     val pw0 = view.toStage(down.position, state.paperSize)
                     val blocked = when (toolAtStart) {
                         Tool.MOVE -> !state.canMove
-                        Tool.PICK -> false
+                        Tool.PICK, Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE -> false
                         else -> !state.canDraw
                     }
                     var multi = false
@@ -114,6 +114,9 @@ fun DrawingCanvas(
                         when (toolAtStart) {
                             Tool.PICK -> {
                                 onPickNow(sampleStageColor(state, measurer, density, pw0))
+                            }
+                            Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE -> {
+                                state.rigDown(toolAtStart, pw0, view.scale * view.fit(state.paperSize))
                             }
                             Tool.BUCKET -> {
                             }
@@ -161,6 +164,7 @@ fun DrawingCanvas(
                             if (!multi) {
                                 multi = true
                                 state.live.clear()
+                                state.rigCancel()
                                 if (penAdded) {
                                     state.penRemoveLast()
                                     penAdded = false
@@ -210,6 +214,9 @@ fun DrawingCanvas(
                                     Tool.PICK -> {
                                         onPickNow(sampleStageColor(state, measurer, density, pw))
                                     }
+                                    Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE -> {
+                                        state.rigMove(pw)
+                                    }
                                     Tool.BUCKET -> {
                                     }
                                 }
@@ -251,6 +258,9 @@ fun DrawingCanvas(
                                 }
                             }
                             Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK -> {
+                            }
+                            Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE -> {
+                                state.rigUp(view.scale * view.fit(state.paperSize))
                             }
                             Tool.BUCKET -> {
                                 bucketFill(
@@ -308,7 +318,8 @@ fun DrawingCanvas(
                                         }
                                     }
                                 }
-                                Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK, Tool.BUCKET -> {
+                                Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK, Tool.BUCKET,
+                                Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE -> {
                                 }
                             }
                         }
@@ -324,6 +335,8 @@ fun DrawingCanvas(
                     }
                 }
             }
+
+            RigOverlay(state, view)
 
             Canvas(Modifier.fillMaxSize()) {
                 val act = state.active
@@ -395,10 +408,10 @@ internal fun DrawScope.drawAllLayers(state: DrawingState, measurer: TextMeasurer
             val kids = state.layers.filter { it.parentId == top.id && it.visible }
             if (kids.isEmpty()) continue
             isolated(top.opacity, false) {
-                withLayerTransform(top) {
+                withBoned(state, top) {
                     for (c in kids) {
                         isolated(c.opacity, hasErase(c)) {
-                            withLayerTransform(c) {
+                            withBoned(state, c) {
                                 drawLayerContent(state, c, measurer)
                             }
                         }
@@ -407,7 +420,7 @@ internal fun DrawScope.drawAllLayers(state: DrawingState, measurer: TextMeasurer
             }
         } else {
             isolated(top.opacity, hasErase(top)) {
-                withLayerTransform(top) {
+                withBoned(state, top) {
                     drawLayerContent(state, top, measurer)
                 }
             }
@@ -613,4 +626,19 @@ private fun sampleStageColor(
     val buf = IntArray(1)
     bmp.readPixels(buf, 0, 0, 1, 1)
     return Color(buf[0])
+}
+
+private fun DrawScope.withBoned(state: DrawingState, l: Layer, block: DrawScope.() -> Unit) {
+    val d = state.boneDelta(l)
+    if (d == null) {
+        withLayerTransform(l, block)
+    } else {
+        withTransform({
+            translate(d.tx, d.ty)
+            rotate(d.angle, pivot = Offset.Zero)
+            scale(d.scale, d.scale, pivot = Offset.Zero)
+        }) {
+            withLayerTransform(l, block)
+        }
+    }
 }

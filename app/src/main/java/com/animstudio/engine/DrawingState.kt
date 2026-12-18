@@ -9,10 +9,24 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import com.animstudio.rig.AppMode
+import com.animstudio.rig.Bone
+import com.animstudio.rig.BoneWorld
+import com.animstudio.rig.IkChain
+import com.animstudio.rig.NO_BONE
+import com.animstudio.rig.PendingAction
+import com.animstudio.rig.RigCache
+import com.animstudio.rig.RigDrag
+import com.animstudio.rig.Skeleton
 import kotlin.math.cos
 import kotlin.math.sin
 
-private class Snap(val layers: List<Layer>, val activeId: Int)
+private class Snap(
+    val layers: List<Layer>,
+    val activeId: Int,
+    val bones: List<Bone>,
+    val chains: List<IkChain>
+)
 
 class DrawingState {
     val layers = mutableStateListOf<Layer>()
@@ -55,6 +69,71 @@ class DrawingState {
         val id = nextId++
         layers.add(Layer(id = id, name = "Camada $id", type = LayerType.VECTOR))
         activeId = id
+    }
+
+    // ---------- Rig (ossos) ----------
+
+    val bones = mutableStateListOf<Bone>()
+    val ikChains = mutableStateListOf<IkChain>()
+    var selectedBone by mutableIntStateOf(NO_BONE)
+    var mode by mutableStateOf(AppMode.DRAW)
+    var posedView by mutableStateOf(false)
+    var rigPreview by mutableStateOf<Pair<Offset, Offset>?>(null)
+    var rigPending by mutableStateOf(PendingAction.NONE)
+    var rigNotice by mutableStateOf("")
+    var rigDrag: RigDrag? = null
+    val rigCache = RigCache()
+
+    fun updateBone(id: Int, coalesce: Boolean = false, f: (Bone) -> Bone) {
+        if (coalesce) {
+            if (!coalescing) {
+                snapshot()
+                coalescing = true
+            }
+        } else {
+            snapshot()
+        }
+        val i = bones.indexOfFirst { it.id == id }
+        if (i >= 0) {
+            bones[i] = f(bones[i])
+            revision += 1
+        }
+    }
+
+    fun updateChain(id: Int, coalesce: Boolean = false, f: (IkChain) -> IkChain) {
+        if (coalesce) {
+            if (!coalescing) {
+                snapshot()
+                coalescing = true
+            }
+        } else {
+            snapshot()
+        }
+        val i = ikChains.indexOfFirst { it.id == id }
+        if (i >= 0) {
+            ikChains[i] = f(ikChains[i])
+            revision += 1
+        }
+    }
+
+    /** Mundo de cada osso: em repouso (posed = false) ou com pose, IK e alvos (posed = true). */
+    fun boneWorlds(posed: Boolean): Map<Int, BoneWorld> {
+        val rev = revision
+        bones.size
+        if (rigCache.rev != rev) {
+            rigCache.rest = Skeleton.solve(bones.toList(), emptyList(), false)
+            rigCache.posed = Skeleton.solve(bones.toList(), ikChains.toList(), true)
+            rigCache.rev = rev
+        }
+        return if (posed) rigCache.posed else rigCache.rest
+    }
+
+    /** Transformação que o osso aplica a uma camada ligada (só quando a vista mostra a pose). */
+    fun boneDelta(l: Layer): Skeleton.Delta? {
+        if (!posedView || l.boundBoneId == NO_BONE) return null
+        val rest = boneWorlds(false)[l.boundBoneId] ?: return null
+        val posed = boneWorlds(true)[l.boundBoneId] ?: return null
+        return Skeleton.delta(rest, posed)
     }
 
     // ---------- Acesso ----------
@@ -108,7 +187,7 @@ class DrawingState {
         revision += 1
     }
 
-    fun snapshotDocument(): DocData = DocData(layers.toList(), activeId, nextId, nextImageId, settings)
+    fun snapshotDocument(): DocData = DocData(layers.toList(), activeId, nextId, nextImageId, settings, bones.toList(), ikChains.toList())
 
     fun imageBytesCopy(): Map<Int, ByteArray> = HashMap(imageBytes)
 
@@ -130,6 +209,14 @@ class DrawingState {
         nextId = maxOf(doc.nextId, maxId + 1)
         activeId = if (list.any { it.id == doc.activeId }) doc.activeId else list[0].id
         settings = doc.settings
+        bones.clear()
+        bones.addAll(doc.bones)
+        ikChains.clear()
+        ikChains.addAll(doc.ikChains)
+        selectedBone = NO_BONE
+        rigPreview = null
+        rigDrag = null
+        rigPending = PendingAction.NONE
 
         images.clear()
         images.putAll(imgs)
@@ -162,7 +249,7 @@ class DrawingState {
     }
 
     private fun snapshot() {
-        past.add(Snap(layers.toList(), activeId))
+        past.add(Snap(layers.toList(), activeId, bones.toList(), ikChains.toList()))
         if (past.size > 100) past.removeAt(0)
         future.clear()
         revision += 1
@@ -173,6 +260,11 @@ class DrawingState {
         layers.clear()
         layers.addAll(s.layers)
         activeId = s.activeId
+        bones.clear()
+        bones.addAll(s.bones)
+        ikChains.clear()
+        ikChains.addAll(s.chains)
+        selectedBone = NO_BONE
         selected = -1
         penNodes.clear()
         live.clear()
@@ -188,14 +280,14 @@ class DrawingState {
 
     fun undo() {
         if (past.isEmpty()) return
-        future.add(Snap(layers.toList(), activeId))
+        future.add(Snap(layers.toList(), activeId, bones.toList(), ikChains.toList()))
         restore(past.removeAt(past.lastIndex))
         refresh()
     }
 
     fun redo() {
         if (future.isEmpty()) return
-        past.add(Snap(layers.toList(), activeId))
+        past.add(Snap(layers.toList(), activeId, bones.toList(), ikChains.toList()))
         restore(future.removeAt(future.lastIndex))
         refresh()
     }
