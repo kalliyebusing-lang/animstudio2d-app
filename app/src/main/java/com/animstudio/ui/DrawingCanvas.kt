@@ -60,6 +60,10 @@ import com.animstudio.engine.Shapes
 import com.animstudio.engine.StrokeData
 import com.animstudio.engine.Tool
 import com.animstudio.engine.ViewTransform
+import com.animstudio.rig.rigCancel
+import com.animstudio.rig.rigDown
+import com.animstudio.rig.rigMove
+import com.animstudio.rig.rigUp
 
 @Composable
 fun DrawingCanvas(
