@@ -9,18 +9,33 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import com.animstudio.engine.DrawingState
+import com.animstudio.engine.Layer
+import com.animstudio.engine.Tool
 import com.animstudio.engine.ViewTransform
 import com.animstudio.rig.AppMode
 import com.animstudio.rig.Bone
 import com.animstudio.rig.BoneWorld
+import com.animstudio.rig.MeshData
+import com.animstudio.rig.MeshOps
+import com.animstudio.rig.NO_BONE
+import com.animstudio.rig.layerToWorld
+import com.animstudio.rig.meshVertices
 
 @Composable
-internal fun RigOverlay(state: DrawingState, view: ViewTransform) {
+internal fun RigOverlay(state: DrawingState, view: ViewTransform, tool: Tool) {
     Canvas(Modifier.fillMaxSize()) {
         if (state.mode == AppMode.RIG) {
-            val worlds = state.boneWorlds(state.posedView)
             val unit = 1f / (view.scale * view.fit(state.paperSize))
+
+            val layer = state.active
+            val mesh = layer?.mesh
+            if (layer != null && mesh != null && (tool == Tool.MESH_MOVE || tool == Tool.MESH_PAINT)) {
+                drawMeshOverlay(state, layer, mesh, tool, unit)
+            }
+
+            val worlds = state.boneWorlds(state.posedView)
             for (b in state.bones) {
                 if (!b.visible) continue
                 val w = worlds[b.id] ?: continue
@@ -38,6 +53,43 @@ internal fun RigOverlay(state: DrawingState, view: ViewTransform) {
                 drawLine(Color(0xFFFF9800), prev.first, prev.second, strokeWidth = 3f * unit)
                 drawCircle(Color(0xFFFF9800), radius = 4f * unit, center = prev.first)
             }
+        }
+    }
+}
+
+private fun heat(w: Float): Color {
+    val blue = Color(0xFF1E88E5)
+    val yellow = Color(0xFFFDD835)
+    val red = Color(0xFFE53935)
+    val x = w.coerceIn(0f, 1f)
+    return if (x <= 0.5f) lerp(blue, yellow, x / 0.5f) else lerp(yellow, red, (x - 0.5f) / 0.5f)
+}
+
+private fun DrawScope.drawMeshOverlay(state: DrawingState, l: Layer, m: MeshData, tool: Tool, unit: Float) {
+    val local = state.meshVertices(l, m)
+    val n = m.vertexCount
+    val pts = Array(n) { i -> state.layerToWorld(l, Offset(local[2 * i], local[2 * i + 1])) }
+    val w1 = m.cols + 1
+    val line = Color(0xAA00BCD4)
+    for (r in 0..m.rows) {
+        for (c in 0..m.cols) {
+            val i = r * w1 + c
+            if (c < m.cols) drawLine(line, pts[i], pts[i + 1], strokeWidth = 1f * unit)
+            if (r < m.rows) drawLine(line, pts[i], pts[i + w1], strokeWidth = 1f * unit)
+        }
+    }
+    if (tool == Tool.MESH_PAINT) {
+        val bone = state.selectedBone
+        val spacing = if (n > 1) (pts[1] - pts[0]).getDistance() else 10f
+        val rad = (spacing * 0.35f).coerceIn(2.5f * unit, 10f * unit)
+        for (i in 0 until n) {
+            val w = if (bone != NO_BONE) MeshOps.weightOf(m, i, bone) else 0f
+            drawCircle(heat(w), radius = rad, center = pts[i])
+        }
+    } else {
+        for (i in 0 until n) {
+            drawCircle(Color.White, radius = 4f * unit, center = pts[i])
+            drawCircle(Color(0xFF1E88E5), radius = 4f * unit, center = pts[i], style = Stroke(width = 1.5f * unit))
         }
     }
 }

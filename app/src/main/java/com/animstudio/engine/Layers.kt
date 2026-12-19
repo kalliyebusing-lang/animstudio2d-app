@@ -1,6 +1,7 @@
 package com.animstudio.engine
 
 import androidx.compose.ui.graphics.Color
+import com.animstudio.rig.MeshData
 
 const val NO_PARENT = -1
 const val MAX_LAYERS = 20
@@ -24,5 +25,6 @@ data class Layer(
     val imageId: Int = -1,
     val text: String = "",
     val textColor: Color = Color.Black,
-    val boundBoneId: Int = -1
+    val boundBoneId: Int = -1,
+    val mesh: MeshData? = null
 )

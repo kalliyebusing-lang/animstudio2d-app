@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.animstudio.rig.Bone
 import com.animstudio.rig.IkChain
+import com.animstudio.rig.MeshData
+import com.animstudio.rig.MeshOps
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,7 +22,7 @@ class DocData(
 
 object ProjectCodec {
     const val FORMAT = "animstudio"
-    const val VERSION = 3
+    const val VERSION = 4
 
     class Decoded(val name: String, val doc: DocData)
 
@@ -79,6 +81,41 @@ object ProjectCodec {
             ikChains = rig.second
         )
         return Decoded(root.optString("name", "Projeto"), doc)
+    }
+
+    // ---------- Malha ----------
+
+    private fun meshToJson(m: MeshData): JSONObject {
+        val o = JSONObject()
+        o.put("cols", m.cols)
+        o.put("rows", m.rows)
+        val r = JSONArray()
+        for (v in m.rest) r.put(v.toDouble())
+        o.put("rest", r)
+        val b = JSONArray()
+        for (v in m.boneIds) b.put(v)
+        o.put("boneIds", b)
+        val w = JSONArray()
+        for (v in m.weights) w.put(v.toDouble())
+        o.put("weights", w)
+        return o
+    }
+
+    private fun jsonToMesh(o: JSONObject?): MeshData? {
+        if (o == null) return null
+        val cols = o.optInt("cols", 0)
+        val rows = o.optInt("rows", 0)
+        if (cols < 1 || rows < 1) return null
+        val n = MeshOps.vertexCount(cols, rows)
+        if (n > MeshOps.MAX_VERTICES) return null
+        val ra = o.optJSONArray("rest") ?: return null
+        val ba = o.optJSONArray("boneIds") ?: return null
+        val wa = o.optJSONArray("weights") ?: return null
+        if (ra.length() != n * 2 || ba.length() != n * MeshOps.INFL || wa.length() != n * MeshOps.INFL) return null
+        val rest = FloatArray(n * 2) { ra.getDouble(it).toFloat() }
+        val ids = IntArray(n * MeshOps.INFL) { ba.getInt(it) }
+        val ws = FloatArray(n * MeshOps.INFL) { wa.getDouble(it).toFloat() }
+        return MeshData(cols, rows, rest, ids, ws)
     }
 
     // ---------- Rig ----------
@@ -210,6 +247,8 @@ object ProjectCodec {
         o.put("text", l.text)
         o.put("textColor", l.textColor.toArgb())
         o.put("boundBoneId", l.boundBoneId)
+        val mh = l.mesh
+        if (mh != null) o.put("mesh", meshToJson(mh))
         val els = JSONArray()
         for (e in l.elements) els.put(elementToJson(e))
         o.put("elements", els)
@@ -239,7 +278,8 @@ object ProjectCodec {
             imageId = o.optInt("imageId", -1),
             text = o.optString("text", ""),
             textColor = Color(o.optInt("textColor", Color.Black.toArgb())),
-            boundBoneId = o.optInt("boundBoneId", -1)
+            boundBoneId = o.optInt("boundBoneId", -1),
+            mesh = jsonToMesh(o.optJSONObject("mesh"))
         )
     }
 

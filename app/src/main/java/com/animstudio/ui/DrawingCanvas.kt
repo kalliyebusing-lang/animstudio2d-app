@@ -32,10 +32,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -63,6 +66,8 @@ import com.animstudio.engine.ViewTransform
 import com.animstudio.rig.rigCancel
 import com.animstudio.rig.rigDown
 import com.animstudio.rig.rigMove
+import com.animstudio.rig.MeshData
+import com.animstudio.rig.meshVertices
 import com.animstudio.rig.rigUp
 
 @Composable
@@ -99,7 +104,7 @@ fun DrawingCanvas(
                     val pw0 = view.toStage(down.position, state.paperSize)
                     val blocked = when (toolAtStart) {
                         Tool.MOVE -> !state.canMove
-                        Tool.PICK, Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE -> false
+                        Tool.PICK, Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT -> false
                         else -> !state.canDraw
                     }
                     var multi = false
@@ -119,7 +124,7 @@ fun DrawingCanvas(
                             Tool.PICK -> {
                                 onPickNow(sampleStageColor(state, measurer, density, pw0))
                             }
-                            Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE -> {
+                            Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT -> {
                                 state.rigDown(toolAtStart, pw0, view.scale * view.fit(state.paperSize))
                             }
                             Tool.BUCKET -> {
@@ -218,7 +223,7 @@ fun DrawingCanvas(
                                     Tool.PICK -> {
                                         onPickNow(sampleStageColor(state, measurer, density, pw))
                                     }
-                                    Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE -> {
+                                    Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT -> {
                                         state.rigMove(pw)
                                     }
                                     Tool.BUCKET -> {
@@ -263,7 +268,7 @@ fun DrawingCanvas(
                             }
                             Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK -> {
                             }
-                            Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE -> {
+                            Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT -> {
                                 state.rigUp(view.scale * view.fit(state.paperSize))
                             }
                             Tool.BUCKET -> {
@@ -323,7 +328,7 @@ fun DrawingCanvas(
                                     }
                                 }
                                 Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK, Tool.BUCKET,
-                                Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE -> {
+                                Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT -> {
                                 }
                             }
                         }
@@ -340,7 +345,7 @@ fun DrawingCanvas(
                 }
             }
 
-            RigOverlay(state, view)
+            RigOverlay(state, view, tool)
 
             Canvas(Modifier.fillMaxSize()) {
                 val act = state.active
@@ -444,7 +449,10 @@ private fun DrawScope.drawLayerContent(state: DrawingState, l: Layer, measurer: 
         }
         LayerType.IMAGE, LayerType.REFERENCE -> {
             val img = state.images[l.imageId]
-            if (img != null) drawFitImage(img)
+            if (img != null) {
+                val mesh = l.mesh
+                if (mesh != null) drawMeshImage(state, l, img, mesh) else drawFitImage(img)
+            }
         }
         LayerType.TEXT -> {
             drawLayerText(l, measurer)
@@ -644,5 +652,14 @@ private fun DrawScope.withBoned(state: DrawingState, l: Layer, block: DrawScope.
         }) {
             withLayerTransform(l, block)
         }
+    }
+}
+
+private fun DrawScope.drawMeshImage(state: DrawingState, l: Layer, img: ImageBitmap, mesh: MeshData) {
+    val verts = state.meshVertices(l, mesh)
+    drawIntoCanvas { canvas ->
+        val paint = android.graphics.Paint()
+        paint.isFilterBitmap = true
+        canvas.nativeCanvas.drawBitmapMesh(img.asAndroidBitmap(), mesh.cols, mesh.rows, verts, 0, null, 0, paint)
     }
 }

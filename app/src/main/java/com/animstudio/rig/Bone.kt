@@ -10,7 +10,7 @@ enum class BonePart { HEAD, TAIL, BODY }
 
 enum class PendingAction { NONE, REPARENT, AIM, DRIVER }
 
-enum class RigDragKind { CREATE, MOVE_HEAD, MOVE_TAIL, POSE_ROTATE, POSE_MOVE }
+enum class RigDragKind { CREATE, MOVE_HEAD, MOVE_TAIL, POSE_ROTATE, POSE_MOVE, MESH_MOVE, MESH_PAINT }
 
 /**
  * Osso. Posição e ângulo de repouso são locais ao pai (para raízes, são do palco).

@@ -41,12 +41,14 @@ import com.animstudio.rig.reparentBone
 import com.animstudio.rig.resetPose
 import com.animstudio.rig.unbindActiveLayer
 
-private enum class RigTab { OSSO, POSE, IK, LIMITES, CAMADAS }
+private enum class RigTab { OSSO, POSE, IK, LIMITES, MALHA, CAMADAS }
 
 internal val rigToolList = listOf(
     Tool.BONE_CREATE to "Criar osso",
     Tool.BONE_EDIT to "Editar osso",
-    Tool.BONE_POSE to "Pose"
+    Tool.BONE_POSE to "Pose",
+    Tool.MESH_MOVE to "Vértices",
+    Tool.MESH_PAINT to "Pesos"
 )
 
 @Composable
@@ -77,6 +79,7 @@ private fun tabLabel(t: RigTab): String = when (t) {
     RigTab.POSE -> "Pose"
     RigTab.IK -> "IK, pin e alvo"
     RigTab.LIMITES -> "Limites"
+    RigTab.MALHA -> "Malha"
     RigTab.CAMADAS -> "Camadas"
 }
 
@@ -115,7 +118,11 @@ internal fun RigPanel(state: DrawingState) {
             }
         }
 
-        if (sel != null) {
+        if (tab == RigTab.MALHA) {
+            MeshTab(state)
+        }
+
+        if (sel != null && tab != RigTab.MALHA) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -288,6 +295,8 @@ internal fun RigPanel(state: DrawingState) {
                                 onFinished = { state.endCoalesce() }
                             ) { v -> state.updateBone(sel.id, true) { it.copy(driverFactor = v) } }
                         }
+                    }
+                    RigTab.MALHA -> {
                     }
                     RigTab.CAMADAS -> {
                         val layer = state.active

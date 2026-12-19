@@ -158,7 +158,14 @@ fun DrawingState.deleteBone(id: Int) {
     }
     ikChains.removeAll { it.tipId == id || it.targetBoneId == id }
     for (i in layers.indices) {
-        if (layers[i].boundBoneId == id) layers[i] = layers[i].copy(boundBoneId = NO_BONE)
+        val ly = layers[i]
+        val lm = ly.mesh
+        if (ly.boundBoneId == id || lm != null) {
+            layers[i] = ly.copy(
+                boundBoneId = if (ly.boundBoneId == id) NO_BONE else ly.boundBoneId,
+                mesh = if (lm != null) MeshOps.removeBone(lm, id) else null
+            )
+        }
     }
     if (selectedBone == id) selectedBone = NO_BONE
     revision += 1
@@ -424,6 +431,7 @@ private fun DrawingState.applyPending(targetId: Int) {
 fun DrawingState.rigDown(tool: Tool, p: Offset, k: Float) {
     rigDrag = null
     rigPreview = null
+    rigK = k
     val hit = hitBone(p, 28f / k, posedView)
 
     if (rigPending != PendingAction.NONE) {
@@ -445,6 +453,9 @@ fun DrawingState.rigDown(tool: Tool, p: Offset, k: Float) {
             }
             rigDrag = RigDrag(RigDragKind.CREATE, NO_BONE, start, parent)
             rigPreview = start to p
+        }
+        Tool.MESH_MOVE, Tool.MESH_PAINT -> {
+            meshDown(tool, p, k)
         }
         Tool.BONE_EDIT, Tool.BONE_POSE -> {
             if (hit == null) {
@@ -484,6 +495,8 @@ fun DrawingState.rigMove(p: Offset) {
         RigDragKind.MOVE_TAIL -> moveBoneRestTail(d.boneId, p)
         RigDragKind.POSE_ROTATE -> poseRotateBone(d.boneId, p)
         RigDragKind.POSE_MOVE -> poseTranslateBone(d.boneId, p - d.grab)
+        RigDragKind.MESH_MOVE -> meshMoveVertex(d.boneId, p)
+        RigDragKind.MESH_PAINT -> paintAt(p)
     }
 }
 

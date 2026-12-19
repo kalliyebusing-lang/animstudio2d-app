@@ -1,6 +1,7 @@
 package com.animstudio.engine
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,10 @@ class DrawingState {
     var rigPreview by mutableStateOf<Pair<Offset, Offset>?>(null)
     var rigPending by mutableStateOf(PendingAction.NONE)
     var rigNotice by mutableStateOf("")
+    var rigK: Float = 1f
+    var brushRadius by mutableFloatStateOf(40f)
+    var brushStrength by mutableFloatStateOf(0.35f)
+    var paintMode by mutableIntStateOf(0)
     var rigDrag: RigDrag? = null
     val rigCache = RigCache()
 
@@ -130,7 +135,7 @@ class DrawingState {
 
     /** Transformação que o osso aplica a uma camada ligada (só quando a vista mostra a pose). */
     fun boneDelta(l: Layer): Skeleton.Delta? {
-        if (!posedView || l.boundBoneId == NO_BONE) return null
+        if (!posedView || l.boundBoneId == NO_BONE || l.mesh != null) return null
         val rest = boneWorlds(false)[l.boundBoneId] ?: return null
         val posed = boneWorlds(true)[l.boundBoneId] ?: return null
         return Skeleton.delta(rest, posed)
