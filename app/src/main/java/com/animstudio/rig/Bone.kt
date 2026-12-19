@@ -41,7 +41,9 @@ data class Bone(
     val maxPos: Float = 100f,
     val aimTargetId: Int = NO_BONE,
     val driverId: Int = NO_BONE,
-    val driverFactor: Float = 1f
+    val driverFactor: Float = 1f,
+    val smart: Boolean = false,
+    val actions: List<SmartAction> = emptyList()
 )
 
 /** Cadeia IK/Pin: a ponta do osso tipId alcança o osso alvo, ou o ponto fixo (pin). */

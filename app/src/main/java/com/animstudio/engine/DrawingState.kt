@@ -16,6 +16,7 @@ import com.animstudio.rig.BoneWorld
 import com.animstudio.rig.IkChain
 import com.animstudio.rig.NO_BONE
 import com.animstudio.rig.PendingAction
+import com.animstudio.rig.Recording
 import com.animstudio.rig.RigCache
 import com.animstudio.rig.RigDrag
 import com.animstudio.rig.Skeleton
@@ -127,7 +128,7 @@ class DrawingState {
         bones.size
         if (rigCache.rev != rev) {
             rigCache.rest = Skeleton.solve(bones.toList(), emptyList(), false)
-            rigCache.posed = Skeleton.solve(bones.toList(), ikChains.toList(), true)
+            rigCache.posed = Skeleton.solve(bones.toList(), ikChains.toList(), true, recording == null)
             rigCache.rev = rev
         }
         return if (posed) rigCache.posed else rigCache.rest
@@ -139,6 +140,18 @@ class DrawingState {
         val rest = boneWorlds(false)[l.boundBoneId] ?: return null
         val posed = boneWorlds(true)[l.boundBoneId] ?: return null
         return Skeleton.delta(rest, posed)
+    }
+
+    var recording by mutableStateOf<Recording?>(null)
+
+    fun historySize(): Int = past.size
+
+    /** Apaga do histórico tudo o que passou do tamanho n (usado ao terminar uma gravação). */
+    fun trimHistory(n: Int) {
+        while (past.size > n) past.removeAt(past.lastIndex)
+        future.clear()
+        coalescing = false
+        refresh()
     }
 
     // ---------- Acesso ----------
@@ -222,6 +235,7 @@ class DrawingState {
         rigPreview = null
         rigDrag = null
         rigPending = PendingAction.NONE
+        recording = null
 
         images.clear()
         images.putAll(imgs)

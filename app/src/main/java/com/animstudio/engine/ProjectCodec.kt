@@ -6,7 +6,12 @@ import androidx.compose.ui.graphics.toArgb
 import com.animstudio.rig.Bone
 import com.animstudio.rig.IkChain
 import com.animstudio.rig.MeshData
+import com.animstudio.rig.BoneDelta
+import com.animstudio.rig.LayerDelta
+import com.animstudio.rig.MeshDelta
 import com.animstudio.rig.MeshOps
+import com.animstudio.rig.SmartAction
+import com.animstudio.rig.SmartChannel
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,7 +27,7 @@ class DocData(
 
 object ProjectCodec {
     const val FORMAT = "animstudio"
-    const val VERSION = 4
+    const val VERSION = 5
 
     class Decoded(val name: String, val doc: DocData)
 
@@ -81,6 +86,118 @@ object ProjectCodec {
             ikChains = rig.second
         )
         return Decoded(root.optString("name", "Projeto"), doc)
+    }
+
+    // ---------- Smart Bones ----------
+
+    private fun actionsToJson(list: List<SmartAction>): JSONArray {
+        val arr = JSONArray()
+        for (a in list) {
+            val o = JSONObject()
+            o.put("id", a.id)
+            o.put("name", a.name)
+            o.put("channel", a.channel.name)
+            o.put("from", a.from.toDouble())
+            o.put("to", a.to.toDouble())
+            o.put("enabled", a.enabled)
+            val ba = JSONArray()
+            for (d in a.bones) {
+                val j = JSONObject()
+                j.put("id", d.boneId)
+                j.put("a", d.dAngle.toDouble())
+                j.put("s", d.dScale.toDouble())
+                j.put("x", d.dX.toDouble())
+                j.put("y", d.dY.toDouble())
+                ba.put(j)
+            }
+            o.put("bones", ba)
+            val la = JSONArray()
+            for (d in a.layers) {
+                val j = JSONObject()
+                j.put("id", d.layerId)
+                j.put("o", d.dOpacity.toDouble())
+                j.put("x", d.dTx.toDouble())
+                j.put("y", d.dTy.toDouble())
+                j.put("s", d.dScale.toDouble())
+                j.put("r", d.dRotation.toDouble())
+                j.put("v", d.visible)
+                la.put(j)
+            }
+            o.put("layers", la)
+            val ma = JSONArray()
+            for (d in a.meshes) {
+                val j = JSONObject()
+                j.put("id", d.layerId)
+                val off = JSONArray()
+                for (v in d.offsets) off.put(v.toDouble())
+                j.put("off", off)
+                ma.put(j)
+            }
+            o.put("meshes", ma)
+            arr.put(o)
+        }
+        return arr
+    }
+
+    private fun jsonToActions(arr: JSONArray?): List<SmartAction> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<SmartAction>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val bones = ArrayList<BoneDelta>()
+            val ba = o.optJSONArray("bones") ?: JSONArray()
+            for (k in 0 until ba.length()) {
+                val j = ba.getJSONObject(k)
+                bones.add(
+                    BoneDelta(
+                        j.getInt("id"),
+                        j.optDouble("a", 0.0).toFloat(),
+                        j.optDouble("s", 0.0).toFloat(),
+                        j.optDouble("x", 0.0).toFloat(),
+                        j.optDouble("y", 0.0).toFloat()
+                    )
+                )
+            }
+            val layers = ArrayList<LayerDelta>()
+            val la = o.optJSONArray("layers") ?: JSONArray()
+            for (k in 0 until la.length()) {
+                val j = la.getJSONObject(k)
+                layers.add(
+                    LayerDelta(
+                        j.getInt("id"),
+                        j.optDouble("o", 0.0).toFloat(),
+                        j.optDouble("x", 0.0).toFloat(),
+                        j.optDouble("y", 0.0).toFloat(),
+                        j.optDouble("s", 0.0).toFloat(),
+                        j.optDouble("r", 0.0).toFloat(),
+                        j.optInt("v", -1)
+                    )
+                )
+            }
+            val meshes = ArrayList<MeshDelta>()
+            val ma = o.optJSONArray("meshes") ?: JSONArray()
+            for (k in 0 until ma.length()) {
+                val j = ma.getJSONObject(k)
+                val oa = j.optJSONArray("off") ?: JSONArray()
+                meshes.add(MeshDelta(j.getInt("id"), FloatArray(oa.length()) { oa.getDouble(it).toFloat() }))
+            }
+            val channel = runCatching { SmartChannel.valueOf(o.optString("channel", "ROTATION")) }
+                .getOrDefault(SmartChannel.ROTATION)
+            out.add(
+                SmartAction(
+                    id = o.getInt("id"),
+                    name = o.optString("name", "Ação"),
+                    channel = channel,
+                    from = o.optDouble("from", 0.0).toFloat(),
+                    to = o.optDouble("to", 30.0).toFloat(),
+                    bones = bones,
+                    layers = layers,
+                    meshes = meshes,
+                    enabled = o.optBoolean("enabled", true)
+                )
+            )
+        }
+        return out
     }
 
     // ---------- Malha ----------
@@ -150,6 +267,8 @@ object ProjectCodec {
             j.put("aimTargetId", b.aimTargetId)
             j.put("driverId", b.driverId)
             j.put("driverFactor", b.driverFactor.toDouble())
+            j.put("smart", b.smart)
+            j.put("actions", actionsToJson(b.actions))
             ba.put(j)
         }
         o.put("bones", ba)
@@ -203,7 +322,9 @@ object ProjectCodec {
                     maxPos = j.optDouble("maxPos", 100.0).toFloat(),
                     aimTargetId = j.optInt("aimTargetId", -1),
                     driverId = j.optInt("driverId", -1),
-                    driverFactor = j.optDouble("driverFactor", 1.0).toFloat()
+                    driverFactor = j.optDouble("driverFactor", 1.0).toFloat(),
+                    smart = j.optBoolean("smart", false),
+                    actions = jsonToActions(j.optJSONArray("actions"))
                 )
             )
         }

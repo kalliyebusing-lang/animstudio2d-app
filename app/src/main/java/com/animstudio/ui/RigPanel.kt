@@ -41,7 +41,7 @@ import com.animstudio.rig.reparentBone
 import com.animstudio.rig.resetPose
 import com.animstudio.rig.unbindActiveLayer
 
-private enum class RigTab { OSSO, POSE, IK, LIMITES, MALHA, CAMADAS }
+private enum class RigTab { OSSO, POSE, IK, LIMITES, SMART, MALHA, CAMADAS }
 
 internal val rigToolList = listOf(
     Tool.BONE_CREATE to "Criar osso",
@@ -79,12 +79,13 @@ private fun tabLabel(t: RigTab): String = when (t) {
     RigTab.POSE -> "Pose"
     RigTab.IK -> "IK, pin e alvo"
     RigTab.LIMITES -> "Limites"
+    RigTab.SMART -> "Smart Bones"
     RigTab.MALHA -> "Malha"
     RigTab.CAMADAS -> "Camadas"
 }
 
 @Composable
-internal fun RigPanel(state: DrawingState) {
+internal fun RigPanel(state: DrawingState, onTool: (Tool) -> Unit = {}) {
     var tab by remember { mutableStateOf(RigTab.OSSO) }
     var chainLen by remember { mutableIntStateOf(2) }
     var renameOpen by remember { mutableStateOf(false) }
@@ -95,6 +96,9 @@ internal fun RigPanel(state: DrawingState) {
     val parentName = if (sel != null) state.bones.firstOrNull { it.id == sel.parentId }?.name else null
 
     val info = when {
+        state.recording != null ->
+            "A gravar a ação " + (state.recording?.name ?: "") +
+                ". Usa Pose, camadas e vértices; depois toca em Guardar ação (separador Smart Bones)."
         state.rigPending == PendingAction.REPARENT -> "Toca no osso que será o novo pai."
         state.rigPending == PendingAction.AIM -> "Toca no osso para onde este osso vai olhar."
         state.rigPending == PendingAction.DRIVER -> "Toca no osso que vai comandar este."
@@ -122,7 +126,11 @@ internal fun RigPanel(state: DrawingState) {
             MeshTab(state)
         }
 
-        if (sel != null && tab != RigTab.MALHA) {
+        if (tab == RigTab.SMART) {
+            SmartTab(state, onTool)
+        }
+
+        if (sel != null && tab != RigTab.MALHA && tab != RigTab.SMART) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -295,6 +303,8 @@ internal fun RigPanel(state: DrawingState) {
                                 onFinished = { state.endCoalesce() }
                             ) { v -> state.updateBone(sel.id, true) { it.copy(driverFactor = v) } }
                         }
+                    }
+                    RigTab.SMART -> {
                     }
                     RigTab.MALHA -> {
                     }

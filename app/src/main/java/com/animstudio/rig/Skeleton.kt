@@ -78,7 +78,12 @@ object Skeleton {
      * Calcula o mundo de todos os ossos. Com posed = false devolve o repouso;
      * com posed = true aplica FK, limites, comandados, IK/pin e ossos que olham.
      */
-    fun solve(bones: List<Bone>, chains: List<IkChain>, posed: Boolean): Map<Int, BoneWorld> {
+    fun solve(
+        bones: List<Bone>,
+        chains: List<IkChain>,
+        posed: Boolean,
+        smart: Boolean = true
+    ): Map<Int, BoneWorld> {
         val ord = ordered(bones)
         val n = ord.size
         if (n == 0) return emptyMap()
@@ -111,6 +116,20 @@ object Skeleton {
                 }
                 px[i] = x
                 py[i] = y
+            }
+        }
+
+        if (posed && smart) {
+            for (s in Smart.active(bones)) {
+                val action = s.first
+                val t = s.second
+                for (d in action.bones) {
+                    val ti = idx[d.boneId] ?: continue
+                    ang[ti] = clampRot(ord[ti], ang[ti] + t * d.dAngle)
+                    sc[ti] = clampScale(ord[ti], sc[ti] + t * d.dScale)
+                    px[ti] += t * d.dX
+                    py[ti] += t * d.dY
+                }
             }
         }
 

@@ -67,7 +67,9 @@ import com.animstudio.rig.rigCancel
 import com.animstudio.rig.rigDown
 import com.animstudio.rig.rigMove
 import com.animstudio.rig.MeshData
+import com.animstudio.rig.effectiveLayers
 import com.animstudio.rig.meshVertices
+import com.animstudio.rig.morphedMesh
 import com.animstudio.rig.rigUp
 
 @Composable
@@ -411,10 +413,11 @@ private fun DrawScope.isolated(opacity: Float, force: Boolean, block: DrawScope.
 private fun hasErase(l: Layer): Boolean = l.elements.any { it is StrokeData && it.erase }
 
 internal fun DrawScope.drawAllLayers(state: DrawingState, measurer: TextMeasurer) {
-    for (top in state.layers.filter { it.parentId == NO_PARENT }) {
+    val eff = state.effectiveLayers()
+    for (top in eff.filter { it.parentId == NO_PARENT }) {
         if (!top.visible) continue
         if (top.type == LayerType.GROUP) {
-            val kids = state.layers.filter { it.parentId == top.id && it.visible }
+            val kids = eff.filter { it.parentId == top.id && it.visible }
             if (kids.isEmpty()) continue
             isolated(top.opacity, false) {
                 withBoned(state, top) {
@@ -656,7 +659,7 @@ private fun DrawScope.withBoned(state: DrawingState, l: Layer, block: DrawScope.
 }
 
 private fun DrawScope.drawMeshImage(state: DrawingState, l: Layer, img: ImageBitmap, mesh: MeshData) {
-    val verts = state.meshVertices(l, mesh)
+    val verts = state.meshVertices(l, state.morphedMesh(l, mesh))
     drawIntoCanvas { canvas ->
         val paint = android.graphics.Paint()
         paint.isFilterBitmap = true

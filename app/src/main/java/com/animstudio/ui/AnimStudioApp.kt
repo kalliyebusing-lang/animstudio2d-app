@@ -321,7 +321,7 @@ fun AnimStudioApp() {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Text(
-                    "AnimStudio 2D v5-malha · " + state.projectName + (if (state.dirty) " *" else ""),
+                    "AnimStudio 2D v6-smart · " + state.projectName + (if (state.dirty) " *" else ""),
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
@@ -346,8 +346,8 @@ fun AnimStudioApp() {
                     }
                 }
                 ScrollRow {
-                    ToolButton("Desfazer", enabled = state.canUndo) { state.undo() }
-                    ToolButton("Refazer", enabled = state.canRedo) { state.redo() }
+                    ToolButton("Desfazer", enabled = state.canUndo && state.recording == null) { state.undo() }
+                    ToolButton("Refazer", enabled = state.canRedo && state.recording == null) { state.redo() }
                     ToolButton(
                         "Limpar camada",
                         enabled = state.mode == AppMode.DRAW && state.elements.isNotEmpty()
@@ -489,7 +489,10 @@ fun AnimStudioApp() {
                 }
 
                 if (state.mode == AppMode.RIG) {
-                    RigPanel(state)
+                    RigPanel(state) { t ->
+                        tool = t
+                        state.posedView = (t == Tool.BONE_POSE)
+                    }
                 }
 
                 if (panelOpen && state.mode == AppMode.DRAW) {
