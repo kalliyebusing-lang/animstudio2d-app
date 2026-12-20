@@ -9,7 +9,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-enum class Tool { PENCIL, ERASER, LINE, RECT, ELLIPSE, POLYGON, STAR, PEN, EDIT, MOVE, PICK, BUCKET, BONE_CREATE, BONE_EDIT, BONE_POSE, MESH_MOVE, MESH_PAINT }
+enum class Tool { PENCIL, ERASER, LINE, RECT, ELLIPSE, POLYGON, STAR, PEN, EDIT, MOVE, PICK, BUCKET, BONE_CREATE, BONE_EDIT, BONE_POSE, MESH_MOVE, MESH_PAINT, PT_EDIT }
 
 enum class FillMode { NONE, SOLID, GRADIENT }
 
@@ -17,10 +17,15 @@ enum class NodePart { ANCHOR, IN, OUT }
 
 data class DragTarget(val element: Int, val node: Int, val part: NodePart)
 
-data class BezierNode(val anchor: Offset, val inHandle: Offset, val outHandle: Offset) {
+data class BezierNode(
+    val anchor: Offset,
+    val inHandle: Offset,
+    val outHandle: Offset,
+    val infl: PointInfl? = null
+) {
     fun movedTo(p: Offset): BezierNode {
         val d = p - anchor
-        return BezierNode(p, inHandle + d, outHandle + d)
+        return copy(anchor = p, inHandle = inHandle + d, outHandle = outHandle + d)
     }
 }
 
@@ -47,7 +52,8 @@ data class StrokeData(
 data class ShapeData(
     val nodes: List<BezierNode>,
     val closed: Boolean,
-    val style: ShapeStyle
+    val style: ShapeStyle,
+    val uid: Int = 0
 ) : Element
 
 object Shapes {
@@ -105,3 +111,6 @@ object Shapes {
         }
     }
 }
+
+/** Influências de ossos num ponto vetorial: até 4 ossos, pesos em Float. O que falta para 1 fica rígido. */
+class PointInfl(val ids: IntArray, val ws: FloatArray)

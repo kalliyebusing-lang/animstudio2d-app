@@ -11,7 +11,9 @@ import com.animstudio.rig.LayerDelta
 import com.animstudio.rig.MeshDelta
 import com.animstudio.rig.MeshOps
 import com.animstudio.rig.SmartAction
+import com.animstudio.rig.PointDelta
 import com.animstudio.rig.SmartChannel
+import com.animstudio.rig.StyleDelta
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -27,7 +29,7 @@ class DocData(
 
 object ProjectCodec {
     const val FORMAT = "animstudio"
-    const val VERSION = 5
+    const val VERSION = 6
 
     class Decoded(val name: String, val doc: DocData)
 
@@ -134,6 +136,29 @@ object ProjectCodec {
                 ma.put(j)
             }
             o.put("meshes", ma)
+            val pa = JSONArray()
+            for (d in a.points) {
+                val j = JSONObject()
+                j.put("l", d.layerId)
+                j.put("u", d.uid)
+                val off = JSONArray()
+                for (v in d.offsets) off.put(v.toDouble())
+                j.put("off", off)
+                pa.put(j)
+            }
+            o.put("points", pa)
+            val sa = JSONArray()
+            for (d in a.styles) {
+                val j = JSONObject()
+                j.put("l", d.layerId)
+                j.put("u", d.uid)
+                j.put("w", d.dWidth.toDouble())
+                j.put("o", d.dOpacity.toDouble())
+                j.put("sc", d.strokeTo)
+                j.put("fc", d.fillTo)
+                sa.put(j)
+            }
+            o.put("styles", sa)
             arr.put(o)
         }
         return arr
@@ -181,6 +206,30 @@ object ProjectCodec {
                 val oa = j.optJSONArray("off") ?: JSONArray()
                 meshes.add(MeshDelta(j.getInt("id"), FloatArray(oa.length()) { oa.getDouble(it).toFloat() }))
             }
+            val points = ArrayList<PointDelta>()
+            val pa = o.optJSONArray("points") ?: JSONArray()
+            for (k in 0 until pa.length()) {
+                val j = pa.getJSONObject(k)
+                val oa = j.optJSONArray("off") ?: JSONArray()
+                points.add(
+                    PointDelta(j.getInt("l"), j.getInt("u"), FloatArray(oa.length()) { oa.getDouble(it).toFloat() })
+                )
+            }
+            val styles = ArrayList<StyleDelta>()
+            val sa = o.optJSONArray("styles") ?: JSONArray()
+            for (k in 0 until sa.length()) {
+                val j = sa.getJSONObject(k)
+                styles.add(
+                    StyleDelta(
+                        j.getInt("l"),
+                        j.getInt("u"),
+                        j.optDouble("w", 0.0).toFloat(),
+                        j.optDouble("o", 0.0).toFloat(),
+                        j.optInt("sc", 0),
+                        j.optInt("fc", 0)
+                    )
+                )
+            }
             val channel = runCatching { SmartChannel.valueOf(o.optString("channel", "ROTATION")) }
                 .getOrDefault(SmartChannel.ROTATION)
             out.add(
@@ -193,6 +242,8 @@ object ProjectCodec {
                     bones = bones,
                     layers = layers,
                     meshes = meshes,
+                    points = points,
+                    styles = styles,
                     enabled = o.optBoolean("enabled", true)
                 )
             )
@@ -268,6 +319,11 @@ object ProjectCodec {
             j.put("driverId", b.driverId)
             j.put("driverFactor", b.driverFactor.toDouble())
             j.put("smart", b.smart)
+            j.put("shy", b.shy)
+            j.put("boneColor", b.color)
+            j.put("group", b.group)
+            j.put("strength", b.strength.toDouble())
+            j.put("independent", b.independent)
             j.put("actions", actionsToJson(b.actions))
             ba.put(j)
         }
@@ -324,6 +380,11 @@ object ProjectCodec {
                     driverId = j.optInt("driverId", -1),
                     driverFactor = j.optDouble("driverFactor", 1.0).toFloat(),
                     smart = j.optBoolean("smart", false),
+                    shy = j.optBoolean("shy", false),
+                    color = j.optInt("boneColor", 0),
+                    group = j.optString("group", ""),
+                    strength = j.optDouble("strength", 1.0).toFloat(),
+                    independent = j.optBoolean("independent", false),
                     actions = jsonToActions(j.optJSONArray("actions"))
                 )
             )
@@ -436,6 +497,18 @@ object ProjectCodec {
                     nodes.put(n.outHandle.y.toDouble())
                 }
                 o.put("nodes", nodes)
+                o.put("uid", e.uid)
+                var anyInfl = false
+                val ia = JSONArray()
+                for (n in e.nodes) {
+                    val inf = n.infl
+                    if (inf != null) anyInfl = true
+                    for (k in 0 until 4) {
+                        ia.put(if (inf != null) inf.ids[k] else -1)
+                        ia.put(if (inf != null) inf.ws[k].toDouble() else 0.0)
+                    }
+                }
+                if (anyInfl) o.put("infl", ia)
             }
         }
         return o
@@ -473,7 +546,22 @@ object ProjectCodec {
                     )
                     i += 6
                 }
-                ShapeData(nodes, o.optBoolean("closed", false), jsonToStyle(o.getJSONObject("style")))
+                val ia = o.optJSONArray("infl")
+                val finalNodes = if (ia != null && ia.length() == nodes.size * 8) {
+                    nodes.mapIndexed { idx, nd ->
+                        val ids = IntArray(4) { k -> ia.getInt(idx * 8 + k * 2) }
+                        val ws = FloatArray(4) { k -> ia.getDouble(idx * 8 + k * 2 + 1).toFloat() }
+                        if (ids.any { it >= 0 }) nd.copy(infl = PointInfl(ids, ws)) else nd
+                    }
+                } else {
+                    nodes
+                }
+                ShapeData(
+                    finalNodes,
+                    o.optBoolean("closed", false),
+                    jsonToStyle(o.getJSONObject("style")),
+                    o.optInt("uid", 0)
+                )
             }
             else -> null
         }

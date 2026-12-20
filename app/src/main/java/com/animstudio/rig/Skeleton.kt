@@ -133,6 +133,12 @@ object Skeleton {
             }
         }
 
+        val restWa = FloatArray(n)
+        for (i in 0 until n) {
+            val p0 = idx[ord[i].parentId]
+            restWa[i] = (if (p0 != null && p0 < i) restWa[p0] else 0f) + ord[i].restAngle
+        }
+
         val wx = FloatArray(n)
         val wy = FloatArray(n)
         val wa = FloatArray(n)
@@ -150,7 +156,7 @@ object Skeleton {
                     val r = rot(Offset(lx, ly), wa[pi])
                     wx[i] = wx[pi] + ws[pi] * r.x
                     wy[i] = wy[pi] + ws[pi] * r.y
-                    wa[i] = wa[pi] + b.restAngle + ang[i]
+                    wa[i] = (if (b.independent) restWa[pi] else wa[pi]) + b.restAngle + ang[i]
                     ws[i] = ws[pi] * sc[i]
                 } else {
                     wx[i] = lx

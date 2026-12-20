@@ -160,10 +160,11 @@ fun DrawingState.deleteBone(id: Int) {
     for (i in layers.indices) {
         val ly = layers[i]
         val lm = ly.mesh
-        if (ly.boundBoneId == id || lm != null) {
+        if (ly.boundBoneId == id || lm != null || PointOps.hasWeights(ly)) {
             layers[i] = ly.copy(
                 boundBoneId = if (ly.boundBoneId == id) NO_BONE else ly.boundBoneId,
-                mesh = if (lm != null) MeshOps.removeBone(lm, id) else null
+                mesh = if (lm != null) MeshOps.removeBone(lm, id) else null,
+                elements = PointOps.removeBone(ly.elements, id)
             )
         }
     }
@@ -391,7 +392,7 @@ fun DrawingState.hitBone(p: Offset, r: Float, posed: Boolean): BoneHit? {
     var best: BoneHit? = null
     var bestScore = Float.MAX_VALUE
     for (b in bones) {
-        if (!b.visible) continue
+        if (!b.visible || (b.shy && !showShy)) continue
         val w = worlds[b.id] ?: continue
         val head = Offset(w.x, w.y)
         val tail = Offset(w.tx, w.ty)
@@ -454,6 +455,9 @@ fun DrawingState.rigDown(tool: Tool, p: Offset, k: Float) {
             rigDrag = RigDrag(RigDragKind.CREATE, NO_BONE, start, parent)
             rigPreview = start to p
         }
+        Tool.PT_EDIT -> {
+            ptDown(p, k)
+        }
         Tool.MESH_MOVE, Tool.MESH_PAINT -> {
             meshDown(tool, p, k)
         }
@@ -497,11 +501,18 @@ fun DrawingState.rigMove(p: Offset) {
         RigDragKind.POSE_MOVE -> poseTranslateBone(d.boneId, p - d.grab)
         RigDragKind.MESH_MOVE -> meshMoveVertex(d.boneId, p)
         RigDragKind.MESH_PAINT -> paintAt(p)
+        RigDragKind.PT_MOVE -> ptMove(p)
+        RigDragKind.PT_HANDLE_IN -> ptHandleMove(d, p, true)
+        RigDragKind.PT_HANDLE_OUT -> ptHandleMove(d, p, false)
+        RigDragKind.PT_MARQUEE -> ptMarquee = d.start to p
     }
 }
 
 fun DrawingState.rigUp(k: Float) {
     val d = rigDrag
+    if (d != null && d.kind == RigDragKind.PT_MARQUEE) {
+        ptMarqueeEnd()
+    }
     if (d != null && d.kind == RigDragKind.CREATE) {
         val prev = rigPreview
         if (prev != null && (prev.second - prev.first).getDistance() >= 14f / k) {
@@ -513,6 +524,7 @@ fun DrawingState.rigUp(k: Float) {
 }
 
 fun DrawingState.rigCancel() {
+    ptMarquee = null
     rigDrag = null
     rigPreview = null
 }

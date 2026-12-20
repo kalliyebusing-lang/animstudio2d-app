@@ -1,7 +1,9 @@
 package com.animstudio.rig
 
+import androidx.compose.ui.graphics.toArgb
 import com.animstudio.engine.DrawingState
 import com.animstudio.engine.Layer
+import com.animstudio.engine.ShapeData
 import kotlin.math.abs
 
 fun DrawingState.smartCount(): Int = bones.count { it.smart }
@@ -55,6 +57,7 @@ fun DrawingState.startAction(
     } else {
         "Ação " + id
     }
+    ensureUids()
     val mark = historySize()
     beginEdit()
     recording = Recording(boneId, id, name, channel, from, to, bones.toList(), layers.toList(), mark)
@@ -101,6 +104,8 @@ fun DrawingState.finishAction(): String? {
 
     val lDeltas = ArrayList<LayerDelta>()
     val mDeltas = ArrayList<MeshDelta>()
+    val pDeltas = ArrayList<PointDelta>()
+    val sDeltas = ArrayList<StyleDelta>()
     for (nl in nowLayers) {
         val ol = rec.layersBefore.firstOrNull { it.id == nl.id } ?: continue
         val dO = nl.opacity - ol.opacity
@@ -125,9 +130,39 @@ fun DrawingState.finishAction(): String? {
             }
             if (diff) mDeltas.add(MeshDelta(nl.id, off))
         }
+        // pontos e estilo das formas vetoriais
+        for (ne in nl.elements) {
+            if (ne !is ShapeData || ne.uid == 0) continue
+            val oe = ol.elements.firstOrNull { it is ShapeData && it.uid == ne.uid } as? ShapeData ?: continue
+            if (oe.nodes.size == ne.nodes.size) {
+                val off = FloatArray(ne.nodes.size * 6)
+                var diff = false
+                for (i in ne.nodes.indices) {
+                    val a = ne.nodes[i]
+                    val b = oe.nodes[i]
+                    off[6 * i] = a.anchor.x - b.anchor.x
+                    off[6 * i + 1] = a.anchor.y - b.anchor.y
+                    off[6 * i + 2] = a.inHandle.x - b.inHandle.x
+                    off[6 * i + 3] = a.inHandle.y - b.inHandle.y
+                    off[6 * i + 4] = a.outHandle.x - b.outHandle.x
+                    off[6 * i + 5] = a.outHandle.y - b.outHandle.y
+                    for (k in 0 until 6) {
+                        if (abs(off[6 * i + k]) > 0.01f) diff = true
+                    }
+                }
+                if (diff) pDeltas.add(PointDelta(nl.id, ne.uid, off))
+            }
+            val dW = ne.style.strokeWidth - oe.style.strokeWidth
+            val dOp = ne.style.opacity - oe.style.opacity
+            val sTo = if (ne.style.strokeColor != oe.style.strokeColor) ne.style.strokeColor.toArgb() else 0
+            val fTo = if (ne.style.fillColor != oe.style.fillColor) ne.style.fillColor.toArgb() else 0
+            if (abs(dW) > 0.01f || abs(dOp) > 0.001f || sTo != 0 || fTo != 0) {
+                sDeltas.add(StyleDelta(nl.id, ne.uid, dW, dOp, sTo, fTo))
+            }
+        }
     }
 
-    if (bDeltas.isEmpty() && lDeltas.isEmpty() && mDeltas.isEmpty()) {
+    if (bDeltas.isEmpty() && lDeltas.isEmpty() && mDeltas.isEmpty() && pDeltas.isEmpty() && sDeltas.isEmpty()) {
         cancelAction()
         return "Nada foi alterado: a ação não foi guardada."
     }
@@ -137,7 +172,8 @@ fun DrawingState.finishAction(): String? {
     recording = null
     beginEdit()
     val action = SmartAction(
-        rec.actionId, rec.name, rec.channel, rec.from, rec.to, bDeltas, lDeltas, mDeltas
+        rec.actionId, rec.name, rec.channel, rec.from, rec.to, bDeltas, lDeltas, mDeltas,
+        points = pDeltas, styles = sDeltas
     )
     val i = bones.indexOfFirst { it.id == rec.boneId }
     if (i >= 0) {

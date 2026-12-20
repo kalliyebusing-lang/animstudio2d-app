@@ -16,6 +16,8 @@ import com.animstudio.rig.BoneWorld
 import com.animstudio.rig.IkChain
 import com.animstudio.rig.NO_BONE
 import com.animstudio.rig.PendingAction
+import com.animstudio.rig.PointOps
+import com.animstudio.rig.PtRef
 import com.animstudio.rig.Recording
 import com.animstudio.rig.RigCache
 import com.animstudio.rig.RigDrag
@@ -136,7 +138,7 @@ class DrawingState {
 
     /** Transformação que o osso aplica a uma camada ligada (só quando a vista mostra a pose). */
     fun boneDelta(l: Layer): Skeleton.Delta? {
-        if (!posedView || l.boundBoneId == NO_BONE || l.mesh != null) return null
+        if (!posedView || l.boundBoneId == NO_BONE || l.mesh != null || PointOps.hasWeights(l)) return null
         val rest = boneWorlds(false)[l.boundBoneId] ?: return null
         val posed = boneWorlds(true)[l.boundBoneId] ?: return null
         return Skeleton.delta(rest, posed)
@@ -153,6 +155,28 @@ class DrawingState {
         coalescing = false
         refresh()
     }
+
+    // ---------- Pontos vetoriais ----------
+
+    var ptSelection by mutableStateOf<List<PtRef>>(emptyList())
+    var ptMarquee by mutableStateOf<Pair<Offset, Offset>?>(null)
+    var ptMulti by mutableStateOf(false)
+    var showShy by mutableStateOf(false)
+    var regionRadius by mutableFloatStateOf(80f)
+    var regionFalloff by mutableFloatStateOf(2f)
+    var regionPreview by mutableStateOf(false)
+
+    fun newUid(): Int {
+        var m = 0
+        for (l in layers) {
+            for (e in l.elements) {
+                if (e is ShapeData && e.uid > m) m = e.uid
+            }
+        }
+        return m + 1
+    }
+
+    fun withUid(e: Element): Element = if (e is ShapeData && e.uid == 0) e.copy(uid = newUid()) else e
 
     // ---------- Acesso ----------
 
@@ -232,6 +256,7 @@ class DrawingState {
         ikChains.clear()
         ikChains.addAll(doc.ikChains)
         selectedBone = NO_BONE
+        ptSelection = emptyList()
         rigPreview = null
         rigDrag = null
         rigPending = PendingAction.NONE
@@ -284,6 +309,7 @@ class DrawingState {
         ikChains.clear()
         ikChains.addAll(s.chains)
         selectedBone = NO_BONE
+        ptSelection = emptyList()
         selected = -1
         penNodes.clear()
         live.clear()
@@ -336,7 +362,8 @@ class DrawingState {
 
     fun addElement(e: Element) {
         snapshot()
-        replaceLayer(activeId) { it.copy(elements = it.elements + e) }
+        val ne = withUid(e)
+        replaceLayer(activeId) { it.copy(elements = it.elements + ne) }
     }
 
     fun clearActiveLayer() {
@@ -456,7 +483,8 @@ class DrawingState {
 
     fun addElementAtBottom(e: Element) {
         snapshot()
-        replaceLayer(activeId) { it.copy(elements = listOf(e) + it.elements) }
+        val ne = withUid(e)
+        replaceLayer(activeId) { it.copy(elements = listOf(ne) + it.elements) }
         selected = -1
     }
 
@@ -476,7 +504,9 @@ class DrawingState {
     fun moveSelectedShapeBy(delta: Offset) {
         val l = active ?: return
         val s = l.elements.getOrNull(selected) as? ShapeData ?: return
-        val nodes = s.nodes.map { BezierNode(it.anchor + delta, it.inHandle + delta, it.outHandle + delta) }
+        val nodes = s.nodes.map {
+            it.copy(anchor = it.anchor + delta, inHandle = it.inHandle + delta, outHandle = it.outHandle + delta)
+        }
         val list = l.elements.toMutableList()
         list[selected] = s.copy(nodes = nodes)
         replaceLayer(l.id) { it.copy(elements = list) }
@@ -514,7 +544,7 @@ class DrawingState {
             val list = s.nodes.toMutableList()
             list[i] = a.copy(outHandle = q0)
             list[j] = b.copy(inHandle = q2)
-            list.add(i + 1, BezierNode(m, r0, r1))
+            list.add(i + 1, BezierNode(m, r0, r1, PointOps.blend(a.infl, b.infl)))
             newIndex = i + 1
             s.copy(nodes = list)
         }

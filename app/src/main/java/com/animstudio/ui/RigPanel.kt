@@ -41,14 +41,15 @@ import com.animstudio.rig.reparentBone
 import com.animstudio.rig.resetPose
 import com.animstudio.rig.unbindActiveLayer
 
-private enum class RigTab { OSSO, POSE, IK, LIMITES, SMART, MALHA, CAMADAS }
+private enum class RigTab { OSSO, POSE, IK, LIMITES, PONTOS, SMART, MALHA, CAMADAS }
 
 internal val rigToolList = listOf(
     Tool.BONE_CREATE to "Criar osso",
     Tool.BONE_EDIT to "Editar osso",
     Tool.BONE_POSE to "Pose",
     Tool.MESH_MOVE to "Vértices",
-    Tool.MESH_PAINT to "Pesos"
+    Tool.MESH_PAINT to "Pesos",
+    Tool.PT_EDIT to "Pontos"
 )
 
 @Composable
@@ -79,6 +80,7 @@ private fun tabLabel(t: RigTab): String = when (t) {
     RigTab.POSE -> "Pose"
     RigTab.IK -> "IK, pin e alvo"
     RigTab.LIMITES -> "Limites"
+    RigTab.PONTOS -> "Pontos"
     RigTab.SMART -> "Smart Bones"
     RigTab.MALHA -> "Malha"
     RigTab.CAMADAS -> "Camadas"
@@ -130,7 +132,11 @@ internal fun RigPanel(state: DrawingState, onTool: (Tool) -> Unit = {}) {
             SmartTab(state, onTool)
         }
 
-        if (sel != null && tab != RigTab.MALHA && tab != RigTab.SMART) {
+        if (tab == RigTab.PONTOS) {
+            PointsTab(state, onTool)
+        }
+
+        if (sel != null && tab != RigTab.MALHA && tab != RigTab.SMART && tab != RigTab.PONTOS) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -167,6 +173,25 @@ internal fun RigPanel(state: DrawingState, onTool: (Tool) -> Unit = {}) {
                             }
                             ToolButton(if (sel.control) "Controlo: sim" else "Controlo: não") {
                                 state.updateBone(sel.id) { it.copy(control = !it.control) }
+                            }
+                            ToolButton(if (sel.shy) "Shy: sim" else "Shy: não") {
+                                state.updateBone(sel.id) { it.copy(shy = !it.shy) }
+                            }
+                            ToolButton(if (state.showShy) "Bones shy: visíveis" else "Bones shy: ocultos") {
+                                state.showShy = !state.showShy
+                            }
+                            ToolButton("Cor do osso") {
+                                state.updateBone(sel.id) { it.copy(color = (it.color + 1) % 8) }
+                            }
+                            ToolButton("Grupo: " + (if (sel.group.isEmpty()) "-" else sel.group)) {
+                                val gl = listOf("", "Cabeça", "Tronco", "Braço", "Perna", "Rosto", "Extra")
+                                val gi = gl.indexOf(sel.group)
+                                state.updateBone(sel.id) { it.copy(group = gl[(gi + 1) % gl.size]) }
+                            }
+                            ToolButton(
+                                if (sel.independent) "Ângulo independente: sim" else "Ângulo independente: não"
+                            ) {
+                                state.updateBone(sel.id) { it.copy(independent = !it.independent) }
                             }
                         }
                     }
@@ -303,6 +328,8 @@ internal fun RigPanel(state: DrawingState, onTool: (Tool) -> Unit = {}) {
                                 onFinished = { state.endCoalesce() }
                             ) { v -> state.updateBone(sel.id, true) { it.copy(driverFactor = v) } }
                         }
+                    }
+                    RigTab.PONTOS -> {
                     }
                     RigTab.SMART -> {
                     }

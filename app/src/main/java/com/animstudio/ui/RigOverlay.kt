@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -12,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import com.animstudio.engine.DrawingState
 import com.animstudio.engine.Layer
+import com.animstudio.engine.ShapeData
 import com.animstudio.engine.Tool
 import com.animstudio.engine.ViewTransform
 import com.animstudio.rig.AppMode
@@ -20,8 +22,16 @@ import com.animstudio.rig.BoneWorld
 import com.animstudio.rig.MeshData
 import com.animstudio.rig.MeshOps
 import com.animstudio.rig.NO_BONE
+import com.animstudio.rig.PointOps
 import com.animstudio.rig.layerToWorld
 import com.animstudio.rig.meshVertices
+import kotlin.math.abs
+import kotlin.math.min
+
+private val boneColors = listOf(
+    Color(0xFF26A69A), Color(0xFFE53935), Color(0xFF1E88E5), Color(0xFF43A047),
+    Color(0xFFFB8C00), Color(0xFF8E24AA), Color(0xFF6D4C41), Color(0xFFEC407A)
+)
 
 @Composable
 internal fun RigOverlay(state: DrawingState, view: ViewTransform, tool: Tool) {
@@ -34,10 +44,16 @@ internal fun RigOverlay(state: DrawingState, view: ViewTransform, tool: Tool) {
             if (layer != null && mesh != null && (tool == Tool.MESH_MOVE || tool == Tool.MESH_PAINT)) {
                 drawMeshOverlay(state, layer, mesh, tool, unit)
             }
+            if (layer != null && tool == Tool.PT_EDIT) {
+                drawPointOverlay(state, layer, unit)
+            }
+            if (state.regionPreview && state.selectedBone != NO_BONE) {
+                drawRegion(state, unit)
+            }
 
             val worlds = state.boneWorlds(state.posedView)
             for (b in state.bones) {
-                if (!b.visible) continue
+                if (!b.visible || (b.shy && !state.showShy)) continue
                 val w = worlds[b.id] ?: continue
                 drawBone(b, w, unit, b.id == state.selectedBone)
             }
@@ -63,6 +79,71 @@ private fun heat(w: Float): Color {
     val red = Color(0xFFE53935)
     val x = w.coerceIn(0f, 1f)
     return if (x <= 0.5f) lerp(blue, yellow, x / 0.5f) else lerp(yellow, red, (x - 0.5f) / 0.5f)
+}
+
+private fun DrawScope.drawRegion(state: DrawingState, unit: Float) {
+    val id = state.selectedBone
+    val b = state.bones.firstOrNull { it.id == id } ?: return
+    val w = state.boneWorlds(false)[id] ?: return
+    val r = state.regionRadius * maxOf(b.strength, 0.05f)
+    val head = Offset(w.x, w.y)
+    val tail = Offset(w.tx, w.ty)
+    val fill = Color(0x332196F3)
+    val edge = Color(0xFF2196F3)
+    for (c in listOf(head, tail)) {
+        drawCircle(fill, radius = r, center = c)
+        drawCircle(edge, radius = r, center = c, style = Stroke(width = 1.5f * unit))
+    }
+    drawLine(edge, head, tail, strokeWidth = 1f * unit)
+}
+
+private fun DrawScope.drawPointOverlay(state: DrawingState, l: Layer, unit: Float) {
+    val sel = state.ptSelection
+    val bone = state.selectedBone
+    val blue = Color(0xFF1E88E5)
+    val orange = Color(0xFFFF9800)
+    for (e in l.elements) {
+        if (e !is ShapeData) continue
+        for (i in e.nodes.indices) {
+            val n = e.nodes[i]
+            val w = state.layerToWorld(l, n.anchor)
+            val picked = sel.any { it.uid == e.uid && it.node == i }
+            val wt = if (bone != NO_BONE) PointOps.weightOf(n, bone) else 0f
+            val fill = if (n.infl == null) Color(0xFF9E9E9E) else heat(wt)
+            drawCircle(fill, radius = 5f * unit, center = w)
+            drawCircle(
+                if (picked) orange else Color.White,
+                radius = 5f * unit,
+                center = w,
+                style = Stroke(width = (if (picked) 3f else 1.5f) * unit)
+            )
+        }
+    }
+    if (sel.size == 1) {
+        val ref = sel[0]
+        val s = l.elements.firstOrNull { it is ShapeData && it.uid == ref.uid } as? ShapeData
+        val n = s?.nodes?.getOrNull(ref.node)
+        if (n != null) {
+            val a = state.layerToWorld(l, n.anchor)
+            if (n.inHandle != n.anchor) {
+                val h = state.layerToWorld(l, n.inHandle)
+                drawLine(blue, a, h, strokeWidth = unit)
+                drawCircle(blue, radius = 4f * unit, center = h)
+            }
+            if (n.outHandle != n.anchor) {
+                val h = state.layerToWorld(l, n.outHandle)
+                drawLine(blue, a, h, strokeWidth = unit)
+                drawCircle(blue, radius = 4f * unit, center = h)
+            }
+        }
+    }
+    val m = state.ptMarquee
+    if (m != null) {
+        val tl = Offset(min(m.first.x, m.second.x), min(m.first.y, m.second.y))
+        val sz = Size(abs(m.second.x - m.first.x), abs(m.second.y - m.first.y))
+        drawRect(Color(0x331E88E5), topLeft = tl, size = sz)
+        drawRect(blue, topLeft = tl, size = sz, style = Stroke(width = 1.5f * unit))
+    }
 }
 
 private fun DrawScope.drawMeshOverlay(state: DrawingState, l: Layer, m: MeshData, tool: Tool, unit: Float) {
@@ -114,7 +195,7 @@ private fun DrawScope.drawBone(b: Bone, w: BoneWorld, unit: Float, selected: Boo
         selected -> Color(0xFFFF9800)
         b.control -> Color(0xFF9E9E9E)
         b.locked -> Color(0xFF607D8B)
-        else -> Color(0xFF26A69A)
+        else -> boneColors[b.color.coerceIn(0, boneColors.size - 1)]
     }
     drawPath(path, base.copy(alpha = 0.55f))
     drawPath(path, base, style = Stroke(width = 1.5f * unit))

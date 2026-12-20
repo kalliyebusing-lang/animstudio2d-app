@@ -132,7 +132,7 @@ internal fun SmartTab(state: DrawingState, onTool: (Tool) -> Unit) {
                                 " a " + "%.1f".format(a.to) +
                                 (if (a.enabled) "" else " (desativada)") +
                                 " · " + a.bones.size + " ossos, " + a.layers.size + " camadas, " +
-                                a.meshes.size + " malhas",
+                                a.meshes.size + " malhas, " + a.points.size + " formas",
                             fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                         )

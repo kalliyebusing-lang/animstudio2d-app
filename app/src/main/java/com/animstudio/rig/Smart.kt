@@ -36,6 +36,8 @@ data class SmartAction(
     val bones: List<BoneDelta> = emptyList(),
     val layers: List<LayerDelta> = emptyList(),
     val meshes: List<MeshDelta> = emptyList(),
+    val points: List<PointDelta> = emptyList(),
+    val styles: List<StyleDelta> = emptyList(),
     val enabled: Boolean = true
 )
 
@@ -90,3 +92,16 @@ object Smart {
         return out
     }
 }
+
+/** Deslocamento dos pontos de uma forma vetorial (6 valores por ponto: âncora, alça de entrada, alça de saída). */
+class PointDelta(val layerId: Int, val uid: Int, val offsets: FloatArray)
+
+/** Alteração de estilo de uma forma: espessura, opacidade e cores finais (0 = sem alteração). */
+data class StyleDelta(
+    val layerId: Int,
+    val uid: Int,
+    val dWidth: Float,
+    val dOpacity: Float,
+    val strokeTo: Int,
+    val fillTo: Int
+)

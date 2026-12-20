@@ -10,7 +10,10 @@ enum class BonePart { HEAD, TAIL, BODY }
 
 enum class PendingAction { NONE, REPARENT, AIM, DRIVER }
 
-enum class RigDragKind { CREATE, MOVE_HEAD, MOVE_TAIL, POSE_ROTATE, POSE_MOVE, MESH_MOVE, MESH_PAINT }
+enum class RigDragKind {
+    CREATE, MOVE_HEAD, MOVE_TAIL, POSE_ROTATE, POSE_MOVE, MESH_MOVE, MESH_PAINT,
+    PT_MOVE, PT_HANDLE_IN, PT_HANDLE_OUT, PT_MARQUEE
+}
 
 /**
  * Osso. Posição e ângulo de repouso são locais ao pai (para raízes, são do palco).
@@ -43,7 +46,12 @@ data class Bone(
     val driverId: Int = NO_BONE,
     val driverFactor: Float = 1f,
     val smart: Boolean = false,
-    val actions: List<SmartAction> = emptyList()
+    val actions: List<SmartAction> = emptyList(),
+    val shy: Boolean = false,
+    val color: Int = 0,
+    val group: String = "",
+    val strength: Float = 1f,
+    val independent: Boolean = false
 )
 
 /** Cadeia IK/Pin: a ponta do osso tipId alcança o osso alvo, ou o ponto fixo (pin). */
