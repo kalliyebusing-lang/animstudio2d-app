@@ -165,6 +165,10 @@ class DrawingState {
     var regionRadius by mutableFloatStateOf(80f)
     var regionFalloff by mutableFloatStateOf(2f)
     var regionPreview by mutableStateOf(false)
+    var chainPoints by mutableStateOf<List<Offset>>(emptyList())
+    var chainParent: Int = -1
+    var chainCount by mutableIntStateOf(3)
+    var showWeights by mutableStateOf(false)
 
     fun newUid(): Int {
         var m = 0
@@ -257,6 +261,7 @@ class DrawingState {
         ikChains.addAll(doc.ikChains)
         selectedBone = NO_BONE
         ptSelection = emptyList()
+        chainPoints = emptyList()
         rigPreview = null
         rigDrag = null
         rigPending = PendingAction.NONE
@@ -310,6 +315,7 @@ class DrawingState {
         ikChains.addAll(s.chains)
         selectedBone = NO_BONE
         ptSelection = emptyList()
+        chainPoints = emptyList()
         selected = -1
         penNodes.clear()
         live.clear()

@@ -29,7 +29,7 @@ class DocData(
 
 object ProjectCodec {
     const val FORMAT = "animstudio"
-    const val VERSION = 6
+    const val VERSION = 7
 
     class Decoded(val name: String, val doc: DocData)
 
@@ -324,6 +324,12 @@ object ProjectCodec {
             j.put("group", b.group)
             j.put("strength", b.strength.toDouble())
             j.put("independent", b.independent)
+            j.put("chainId", b.chainId)
+            j.put("falloff", b.falloff.toDouble())
+            j.put("bendy", b.bendy.toDouble())
+            j.put("bendyOn", b.bendyOn)
+            j.put("squash", b.squash.toDouble())
+            j.put("squashOn", b.squashOn)
             j.put("actions", actionsToJson(b.actions))
             ba.put(j)
         }
@@ -385,6 +391,12 @@ object ProjectCodec {
                     group = j.optString("group", ""),
                     strength = j.optDouble("strength", 1.0).toFloat(),
                     independent = j.optBoolean("independent", false),
+                    chainId = j.optInt("chainId", 0),
+                    falloff = j.optDouble("falloff", 0.5).toFloat(),
+                    bendy = j.optDouble("bendy", 0.0).toFloat(),
+                    bendyOn = j.optBoolean("bendyOn", false),
+                    squash = j.optDouble("squash", 0.0).toFloat(),
+                    squashOn = j.optBoolean("squashOn", false),
                     actions = jsonToActions(j.optJSONArray("actions"))
                 )
             )

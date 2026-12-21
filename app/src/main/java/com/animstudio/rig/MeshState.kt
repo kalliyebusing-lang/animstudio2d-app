@@ -40,7 +40,7 @@ fun DrawingState.meshVertices(l: Layer, m: MeshData): FloatArray {
     if (!posedView || bones.isEmpty()) return out
     val rest = boneWorlds(false)
     val posed = boneWorlds(true)
-    val deltas = HashMap<Int, Skeleton.Delta?>()
+    val deltas = HashMap<Int, BoneMap?>()
     for (i in 0 until n) {
         val base = i * MeshOps.INFL
         var any = false
@@ -56,12 +56,8 @@ fun DrawingState.meshVertices(l: Layer, m: MeshData): FloatArray {
             val id = m.boneIds[base + k]
             val w = m.weights[base + k]
             if (id < 0 || w <= 0f) continue
-            val d = deltas.getOrPut(id) {
-                val r = rest[id]
-                val p = posed[id]
-                if (r != null && p != null) Skeleton.delta(r, p) else null
-            } ?: continue
-            val q = Skeleton.rot(world, d.angle) * d.scale + Offset(d.tx, d.ty)
+            val bm = deltas.getOrPut(id) { BendyOps.boneMap(this, id, rest, posed) } ?: continue
+            val q = bm.map(world)
             sx += w * q.x
             sy += w * q.y
             sw += w

@@ -574,7 +574,7 @@ private fun DrawingState.skinPoint(
     inf: PointInfl,
     rest: Map<Int, BoneWorld>,
     posed: Map<Int, BoneWorld>,
-    deltas: HashMap<Int, Skeleton.Delta?>
+    deltas: HashMap<Int, BoneMap?>
 ): Offset {
     val world = layerToWorld(l, p)
     var sx = 0f
@@ -584,12 +584,8 @@ private fun DrawingState.skinPoint(
         val id = inf.ids[k]
         val w = inf.ws[k]
         if (id < 0 || w <= 0f) continue
-        val d = deltas.getOrPut(id) {
-            val r = rest[id]
-            val q = posed[id]
-            if (r != null && q != null) Skeleton.delta(r, q) else null
-        } ?: continue
-        val moved = Skeleton.rot(world, d.angle) * d.scale + Offset(d.tx, d.ty)
+        val bm = deltas.getOrPut(id) { BendyOps.boneMap(this, id, rest, posed) } ?: continue
+        val moved = bm.map(world)
         sx += w * moved.x
         sy += w * moved.y
         sw += w
@@ -606,7 +602,7 @@ private fun DrawingState.skinNode(
     n: BezierNode,
     rest: Map<Int, BoneWorld>,
     posed: Map<Int, BoneWorld>,
-    deltas: HashMap<Int, Skeleton.Delta?>
+    deltas: HashMap<Int, BoneMap?>
 ): BezierNode {
     val inf = n.infl ?: return n
     val a = skinPoint(l, n.anchor, inf, rest, posed, deltas)
@@ -632,7 +628,7 @@ fun DrawingState.deformedElements(l: Layer): List<Element> {
 
     val rest = boneWorlds(false)
     val posed = boneWorlds(true)
-    val deltas = HashMap<Int, Skeleton.Delta?>()
+    val deltas = HashMap<Int, BoneMap?>()
     val out = ArrayList<Element>(l.elements.size)
     for (e in l.elements) {
         if (e !is ShapeData) {

@@ -458,6 +458,9 @@ fun DrawingState.rigDown(tool: Tool, p: Offset, k: Float) {
         Tool.PT_EDIT -> {
             ptDown(p, k)
         }
+        Tool.BONE_CHAIN -> {
+            chainTap(p, k)
+        }
         Tool.MESH_MOVE, Tool.MESH_PAINT -> {
             meshDown(tool, p, k)
         }
@@ -505,6 +508,8 @@ fun DrawingState.rigMove(p: Offset) {
         RigDragKind.PT_HANDLE_IN -> ptHandleMove(d, p, true)
         RigDragKind.PT_HANDLE_OUT -> ptHandleMove(d, p, false)
         RigDragKind.PT_MARQUEE -> ptMarquee = d.start to p
+        RigDragKind.CHAIN_TAP -> {
+        }
     }
 }
 
@@ -524,6 +529,7 @@ fun DrawingState.rigUp(k: Float) {
 }
 
 fun DrawingState.rigCancel() {
+    chainTapCancel()
     ptMarquee = null
     rigDrag = null
     rigPreview = null

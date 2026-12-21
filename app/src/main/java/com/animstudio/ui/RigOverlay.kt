@@ -23,6 +23,7 @@ import com.animstudio.rig.MeshData
 import com.animstudio.rig.MeshOps
 import com.animstudio.rig.NO_BONE
 import com.animstudio.rig.PointOps
+import com.animstudio.rig.deformedElements
 import com.animstudio.rig.layerToWorld
 import com.animstudio.rig.meshVertices
 import kotlin.math.abs
@@ -47,6 +48,9 @@ internal fun RigOverlay(state: DrawingState, view: ViewTransform, tool: Tool) {
             if (layer != null && tool == Tool.PT_EDIT) {
                 drawPointOverlay(state, layer, unit)
             }
+            if (state.showWeights && layer != null) {
+                drawWeightsView(state, layer, unit)
+            }
             if (state.regionPreview && state.selectedBone != NO_BONE) {
                 drawRegion(state, unit)
             }
@@ -63,6 +67,11 @@ internal fun RigOverlay(state: DrawingState, view: ViewTransform, tool: Tool) {
                     drawCircle(Color(0xFFD32F2F), radius = 7f * unit, center = pin, style = Stroke(width = 2f * unit))
                     drawCircle(Color(0xFFD32F2F), radius = 2.5f * unit, center = pin)
                 }
+            }
+            val cp = state.chainPoints
+            for (ci in cp.indices) {
+                drawCircle(Color(0xFF1E88E5), radius = 6f * unit, center = cp[ci])
+                if (ci > 0) drawLine(Color(0xFF1E88E5), cp[ci - 1], cp[ci], strokeWidth = 2f * unit)
             }
             val prev = state.rigPreview
             if (prev != null) {
@@ -192,9 +201,10 @@ private fun DrawScope.drawBone(b: Bone, w: BoneWorld, unit: Float, selected: Boo
     path.lineTo(mid.x - n.x * half, mid.y - n.y * half)
     path.close()
     val base = when {
-        selected -> Color(0xFFFF9800)
+        selected -> if (b.chainId != 0) Color(0xFF1E88E5) else Color(0xFFFF9800)
         b.control -> Color(0xFF9E9E9E)
         b.locked -> Color(0xFF607D8B)
+        b.chainId != 0 -> Color.White
         else -> boneColors[b.color.coerceIn(0, boneColors.size - 1)]
     }
     drawPath(path, base.copy(alpha = 0.55f))
@@ -203,5 +213,26 @@ private fun DrawScope.drawBone(b: Bone, w: BoneWorld, unit: Float, selected: Boo
     drawCircle(base, radius = 3.5f * unit, center = head, style = Stroke(width = 1.2f * unit))
     if (selected) {
         drawCircle(base, radius = 5f * unit, center = tail, style = Stroke(width = 2f * unit))
+    }
+}
+
+private fun DrawScope.drawWeightsView(state: DrawingState, l: Layer, unit: Float) {
+    val bone = state.selectedBone
+    if (bone == NO_BONE) return
+    val def = state.deformedElements(l)
+    for (ei in l.elements.indices) {
+        val oe = l.elements[ei] as? ShapeData ?: continue
+        val de = def.getOrNull(ei) as? ShapeData ?: continue
+        for (ni in oe.nodes.indices) {
+            val a = de.nodes.getOrNull(ni) ?: continue
+            val w = state.layerToWorld(l, a.anchor)
+            drawCircle(heat(PointOps.weightOf(oe.nodes[ni], bone)), radius = 4f * unit, center = w)
+        }
+    }
+    val m = l.mesh ?: return
+    val local = state.meshVertices(l, m)
+    for (i in 0 until m.vertexCount) {
+        val w = state.layerToWorld(l, Offset(local[2 * i], local[2 * i + 1]))
+        drawCircle(heat(MeshOps.weightOf(m, i, bone)), radius = 3f * unit, center = w)
     }
 }

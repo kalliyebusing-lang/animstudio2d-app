@@ -107,7 +107,7 @@ fun DrawingCanvas(
                     val pw0 = view.toStage(down.position, state.paperSize)
                     val blocked = when (toolAtStart) {
                         Tool.MOVE -> !state.canMove
-                        Tool.PICK, Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT, Tool.PT_EDIT -> false
+                        Tool.PICK, Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT, Tool.PT_EDIT, Tool.BONE_CHAIN -> false
                         else -> !state.canDraw
                     }
                     var multi = false
@@ -127,7 +127,7 @@ fun DrawingCanvas(
                             Tool.PICK -> {
                                 onPickNow(sampleStageColor(state, measurer, density, pw0))
                             }
-                            Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT, Tool.PT_EDIT -> {
+                            Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT, Tool.PT_EDIT, Tool.BONE_CHAIN -> {
                                 state.rigDown(toolAtStart, pw0, view.scale * view.fit(state.paperSize))
                             }
                             Tool.BUCKET -> {
@@ -226,7 +226,7 @@ fun DrawingCanvas(
                                     Tool.PICK -> {
                                         onPickNow(sampleStageColor(state, measurer, density, pw))
                                     }
-                                    Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT, Tool.PT_EDIT -> {
+                                    Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT, Tool.PT_EDIT, Tool.BONE_CHAIN -> {
                                         state.rigMove(pw)
                                     }
                                     Tool.BUCKET -> {
@@ -271,7 +271,7 @@ fun DrawingCanvas(
                             }
                             Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK -> {
                             }
-                            Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT, Tool.PT_EDIT -> {
+                            Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT, Tool.PT_EDIT, Tool.BONE_CHAIN -> {
                                 state.rigUp(view.scale * view.fit(state.paperSize))
                             }
                             Tool.BUCKET -> {
@@ -331,7 +331,7 @@ fun DrawingCanvas(
                                     }
                                 }
                                 Tool.PEN, Tool.EDIT, Tool.MOVE, Tool.PICK, Tool.BUCKET,
-                                Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT, Tool.PT_EDIT -> {
+                                Tool.BONE_CREATE, Tool.BONE_EDIT, Tool.BONE_POSE, Tool.MESH_MOVE, Tool.MESH_PAINT, Tool.PT_EDIT, Tool.BONE_CHAIN -> {
                                 }
                             }
                         }

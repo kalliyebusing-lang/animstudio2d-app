@@ -12,7 +12,7 @@ enum class PendingAction { NONE, REPARENT, AIM, DRIVER }
 
 enum class RigDragKind {
     CREATE, MOVE_HEAD, MOVE_TAIL, POSE_ROTATE, POSE_MOVE, MESH_MOVE, MESH_PAINT,
-    PT_MOVE, PT_HANDLE_IN, PT_HANDLE_OUT, PT_MARQUEE
+    PT_MOVE, PT_HANDLE_IN, PT_HANDLE_OUT, PT_MARQUEE, CHAIN_TAP
 }
 
 /**
@@ -51,7 +51,13 @@ data class Bone(
     val color: Int = 0,
     val group: String = "",
     val strength: Float = 1f,
-    val independent: Boolean = false
+    val independent: Boolean = false,
+    val chainId: Int = 0,
+    val falloff: Float = 0.5f,
+    val bendy: Float = 0f,
+    val bendyOn: Boolean = false,
+    val squash: Float = 0f,
+    val squashOn: Boolean = false
 )
 
 /** Cadeia IK/Pin: a ponta do osso tipId alcança o osso alvo, ou o ponto fixo (pin). */

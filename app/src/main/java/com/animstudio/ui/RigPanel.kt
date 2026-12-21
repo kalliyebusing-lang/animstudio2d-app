@@ -41,7 +41,7 @@ import com.animstudio.rig.reparentBone
 import com.animstudio.rig.resetPose
 import com.animstudio.rig.unbindActiveLayer
 
-private enum class RigTab { OSSO, POSE, IK, LIMITES, PONTOS, SMART, MALHA, CAMADAS }
+private enum class RigTab { OSSO, POSE, IK, LIMITES, CADEIA, PONTOS, SMART, MALHA, CAMADAS }
 
 internal val rigToolList = listOf(
     Tool.BONE_CREATE to "Criar osso",
@@ -49,7 +49,8 @@ internal val rigToolList = listOf(
     Tool.BONE_POSE to "Pose",
     Tool.MESH_MOVE to "Vértices",
     Tool.MESH_PAINT to "Pesos",
-    Tool.PT_EDIT to "Pontos"
+    Tool.PT_EDIT to "Pontos",
+    Tool.BONE_CHAIN to "Cadeia mole"
 )
 
 @Composable
@@ -80,6 +81,7 @@ private fun tabLabel(t: RigTab): String = when (t) {
     RigTab.POSE -> "Pose"
     RigTab.IK -> "IK, pin e alvo"
     RigTab.LIMITES -> "Limites"
+    RigTab.CADEIA -> "Cadeia mole"
     RigTab.PONTOS -> "Pontos"
     RigTab.SMART -> "Smart Bones"
     RigTab.MALHA -> "Malha"
@@ -132,11 +134,15 @@ internal fun RigPanel(state: DrawingState, onTool: (Tool) -> Unit = {}) {
             SmartTab(state, onTool)
         }
 
+        if (tab == RigTab.CADEIA) {
+            ChainTab(state, onTool)
+        }
+
         if (tab == RigTab.PONTOS) {
             PointsTab(state, onTool)
         }
 
-        if (sel != null && tab != RigTab.MALHA && tab != RigTab.SMART && tab != RigTab.PONTOS) {
+        if (sel != null && tab != RigTab.MALHA && tab != RigTab.SMART && tab != RigTab.PONTOS && tab != RigTab.CADEIA) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -328,6 +334,8 @@ internal fun RigPanel(state: DrawingState, onTool: (Tool) -> Unit = {}) {
                                 onFinished = { state.endCoalesce() }
                             ) { v -> state.updateBone(sel.id, true) { it.copy(driverFactor = v) } }
                         }
+                    }
+                    RigTab.CADEIA -> {
                     }
                     RigTab.PONTOS -> {
                     }
