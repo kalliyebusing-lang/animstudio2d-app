@@ -169,6 +169,7 @@ fun DrawingState.deleteBone(id: Int) {
         }
     }
     if (selectedBone == id) selectedBone = NO_BONE
+    animation = animation.without(true, id)
     revision += 1
 }
 
@@ -263,8 +264,7 @@ fun DrawingState.poseRotateBone(id: Int, pointW: Offset) {
     val parentAngle = worlds[b.parentId]?.angle ?: 0f
     var pose = Skeleton.normAngle(angleOf(v) - parentAngle - b.restAngle)
     if (b.limitRot) pose = pose.coerceIn(min(b.minRot, b.maxRot), max(b.minRot, b.maxRot))
-    bones[i] = b.copy(poseAngle = pose)
-    revision += 1
+    writePose(i, b.copy(poseAngle = pose), listOf(Channel.ANGLE))
 }
 
 fun DrawingState.poseTranslateBone(id: Int, headW: Offset) {
@@ -287,8 +287,7 @@ fun DrawingState.poseTranslateBone(id: Int, headW: Offset) {
             y *= b.maxPos / len
         }
     }
-    bones[i] = b.copy(poseX = x, poseY = y)
-    revision += 1
+    writePose(i, b.copy(poseX = x, poseY = y), listOf(Channel.X, Channel.Y))
 }
 
 fun DrawingState.resetPose() {

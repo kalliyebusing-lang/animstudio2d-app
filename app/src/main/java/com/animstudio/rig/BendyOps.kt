@@ -83,7 +83,7 @@ object BendyOps {
         val dir0 = Offset(r.tx - r.x, r.ty - r.y)
         val restLen = dir0.getDistance()
         val flat = BoneMap(rigid, false, Offset.Zero, Offset.Zero, 1f, Offset.Zero, Offset.Zero, 0f, 0f, 1f, 1f)
-        val b = state.bones.firstOrNull { it.id == id }
+        val b = state.posedBones().firstOrNull { it.id == id }
         if (b == null || b.chainId == 0 || restLen < 1e-4f) return flat
         val beta = if (b.bendyOn) b.bendy.coerceIn(0f, 1f) else 0f
         if (beta <= 0.0001f && !b.squashOn) return flat
@@ -94,8 +94,8 @@ object BendyOps {
         var devS = 0f
         var devE = 0f
         if (beta > 0f) {
-            val parent = state.bones.firstOrNull { it.id == b.parentId && it.chainId == b.chainId }
-            val child = state.bones.firstOrNull { it.parentId == b.id && it.chainId == b.chainId }
+            val parent = state.posedBones().firstOrNull { it.id == b.parentId && it.chainId == b.chainId }
+            val child = state.posedBones().firstOrNull { it.parentId == b.id && it.chainId == b.chainId }
             if (parent != null) {
                 val pr = rest[parent.id]
                 val pq = posed[parent.id]

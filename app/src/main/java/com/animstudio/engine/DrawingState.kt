@@ -10,7 +10,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import com.animstudio.rig.AnimEval
+import com.animstudio.rig.Animation
 import com.animstudio.rig.AppMode
+import com.animstudio.rig.ChannelRef
 import com.animstudio.rig.Bone
 import com.animstudio.rig.BoneWorld
 import com.animstudio.rig.IkChain
@@ -29,7 +32,8 @@ private class Snap(
     val layers: List<Layer>,
     val activeId: Int,
     val bones: List<Bone>,
-    val chains: List<IkChain>
+    val chains: List<IkChain>,
+    val anim: Animation
 )
 
 class DrawingState {
@@ -126,11 +130,11 @@ class DrawingState {
 
     /** Mundo de cada osso: em repouso (posed = false) ou com pose, IK e alvos (posed = true). */
     fun boneWorlds(posed: Boolean): Map<Int, BoneWorld> {
-        val rev = revision
+        val rev = revision * 1000003 + (if (mode == AppMode.ANIMATE) frame + 1 else 0)
         bones.size
         if (rigCache.rev != rev) {
             rigCache.rest = Skeleton.solve(bones.toList(), emptyList(), false)
-            rigCache.posed = Skeleton.solve(bones.toList(), ikChains.toList(), true, recording == null)
+            rigCache.posed = Skeleton.solve(posedBones().toList(), ikChains.toList(), true, recording == null)
             rigCache.rev = rev
         }
         return if (posed) rigCache.posed else rigCache.rest
@@ -181,6 +185,41 @@ class DrawingState {
     }
 
     fun withUid(e: Element): Element = if (e is ShapeData && e.uid == 0) e.copy(uid = newUid()) else e
+
+    // ---------- Animação ----------
+
+    var animation by mutableStateOf(Animation())
+    var frame by mutableIntStateOf(0)
+    var playing by mutableStateOf(false)
+    var autoKey by mutableStateOf(true)
+    var overrides by mutableStateOf<Map<ChannelRef, Float>>(emptyMap())
+    private var posedKey = -1L
+    private var posedList: List<Bone> = emptyList()
+
+    /** Ossos com os valores do quadro atual (só no modo ANIMAR). */
+    fun posedBones(): List<Bone> {
+        if (mode != AppMode.ANIMATE) return bones
+        val key = revision.toLong() * 1000003L + frame
+        bones.size
+        if (key != posedKey) {
+            posedList = AnimEval.applyBones(bones, animation, frame, overrides)
+            posedKey = key
+        }
+        return posedList
+    }
+
+    fun editAnimation(coalesce: Boolean, f: (Animation) -> Animation) {
+        if (coalesce) {
+            if (!coalescing) {
+                snapshot()
+                coalescing = true
+            }
+        } else {
+            snapshot()
+        }
+        animation = f(animation)
+        revision += 1
+    }
 
     // ---------- Acesso ----------
 
@@ -233,7 +272,7 @@ class DrawingState {
         revision += 1
     }
 
-    fun snapshotDocument(): DocData = DocData(layers.toList(), activeId, nextId, nextImageId, settings, bones.toList(), ikChains.toList())
+    fun snapshotDocument(): DocData = DocData(layers.toList(), activeId, nextId, nextImageId, settings, bones.toList(), ikChains.toList(), animation)
 
     fun imageBytesCopy(): Map<Int, ByteArray> = HashMap(imageBytes)
 
@@ -266,6 +305,10 @@ class DrawingState {
         rigDrag = null
         rigPending = PendingAction.NONE
         recording = null
+        animation = doc.animation
+        frame = 0
+        playing = false
+        overrides = emptyMap()
 
         images.clear()
         images.putAll(imgs)
@@ -298,7 +341,7 @@ class DrawingState {
     }
 
     private fun snapshot() {
-        past.add(Snap(layers.toList(), activeId, bones.toList(), ikChains.toList()))
+        past.add(Snap(layers.toList(), activeId, bones.toList(), ikChains.toList(), animation))
         if (past.size > 100) past.removeAt(0)
         future.clear()
         revision += 1
@@ -313,6 +356,8 @@ class DrawingState {
         bones.addAll(s.bones)
         ikChains.clear()
         ikChains.addAll(s.chains)
+        animation = s.anim
+        overrides = emptyMap()
         selectedBone = NO_BONE
         ptSelection = emptyList()
         chainPoints = emptyList()
@@ -331,14 +376,14 @@ class DrawingState {
 
     fun undo() {
         if (past.isEmpty()) return
-        future.add(Snap(layers.toList(), activeId, bones.toList(), ikChains.toList()))
+        future.add(Snap(layers.toList(), activeId, bones.toList(), ikChains.toList(), animation))
         restore(past.removeAt(past.lastIndex))
         refresh()
     }
 
     fun redo() {
         if (future.isEmpty()) return
-        past.add(Snap(layers.toList(), activeId, bones.toList(), ikChains.toList()))
+        past.add(Snap(layers.toList(), activeId, bones.toList(), ikChains.toList(), animation))
         restore(future.removeAt(future.lastIndex))
         refresh()
     }

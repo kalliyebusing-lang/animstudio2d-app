@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.animstudio.engine.DrawingState
 import com.animstudio.rig.AppMode
 import com.animstudio.rig.PendingAction
+import com.animstudio.rig.cancelAction
 import com.animstudio.engine.FillMode
 import com.animstudio.engine.ShapeStyle
 import com.animstudio.engine.Tool
@@ -279,7 +280,15 @@ fun AnimStudioApp() {
         state.rigPending = PendingAction.NONE
         state.rigNotice = ""
         state.posedView = false
-        tool = if (m == AppMode.RIG) Tool.BONE_EDIT else Tool.PENCIL
+        state.cancelAction()
+        tool = when (m) {
+            AppMode.RIG -> Tool.BONE_EDIT
+            AppMode.ANIMATE -> Tool.BONE_POSE
+            else -> Tool.PENCIL
+        }
+        state.posedView = m == AppMode.ANIMATE
+        state.playing = false
+        state.overrides = emptyMap()
         notice = ""
     }
 
@@ -321,7 +330,7 @@ fun AnimStudioApp() {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Text(
-                    "AnimStudio 2D v8-mole · " + state.projectName + (if (state.dirty) " *" else ""),
+                    "AnimStudio 2D v9-anim · " + state.projectName + (if (state.dirty) " *" else ""),
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
@@ -332,7 +341,7 @@ fun AnimStudioApp() {
                             ToolButton(label, selected = tool == t) { selectTool(t) }
                         }
                     }
-                } else {
+                } else if (state.mode == AppMode.RIG) {
                     ScrollRow {
                         rigToolList.forEach { (t, label) ->
                             ToolButton(label, selected = tool == t) {
@@ -486,6 +495,10 @@ fun AnimStudioApp() {
                         },
                         onNotice = { notice = it }
                     )
+                }
+
+                if (state.mode == AppMode.ANIMATE) {
+                    TimelinePanel(state)
                 }
 
                 if (state.mode == AppMode.RIG) {

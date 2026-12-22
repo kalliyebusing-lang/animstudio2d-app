@@ -63,6 +63,7 @@ internal fun ModeBar(mode: AppMode, onMode: (AppMode) -> Unit) {
     ) {
         ModeButton("DESENHAR", mode == AppMode.DRAW, Modifier.weight(1f)) { onMode(AppMode.DRAW) }
         ModeButton("RIG", mode == AppMode.RIG, Modifier.weight(1f)) { onMode(AppMode.RIG) }
+        ModeButton("ANIMAR", mode == AppMode.ANIMATE, Modifier.weight(1f)) { onMode(AppMode.ANIMATE) }
     }
 }
 

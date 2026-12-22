@@ -4,7 +4,7 @@ import androidx.compose.ui.geometry.Offset
 
 const val NO_BONE = -1
 
-enum class AppMode { DRAW, RIG }
+enum class AppMode { DRAW, RIG, ANIMATE }
 
 enum class BonePart { HEAD, TAIL, BODY }
 

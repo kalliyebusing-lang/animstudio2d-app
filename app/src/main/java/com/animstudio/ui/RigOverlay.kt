@@ -37,7 +37,7 @@ private val boneColors = listOf(
 @Composable
 internal fun RigOverlay(state: DrawingState, view: ViewTransform, tool: Tool) {
     Canvas(Modifier.fillMaxSize()) {
-        if (state.mode == AppMode.RIG) {
+        if (state.mode != AppMode.DRAW && !state.playing) {
             val unit = 1f / (view.scale * view.fit(state.paperSize))
 
             val layer = state.active

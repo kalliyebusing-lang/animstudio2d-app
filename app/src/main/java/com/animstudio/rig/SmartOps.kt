@@ -198,10 +198,10 @@ fun DrawingState.toggleAction(boneId: Int, actionId: Int) {
 /** Camadas com o efeito dos Smart Bones (visibilidade, opacidade e transformação). */
 fun DrawingState.effectiveLayers(): List<Layer> {
     if (!posedView || recording != null) return layers
-    val acts = Smart.active(bones)
-    if (acts.isEmpty()) return layers
+    val acts = Smart.active(posedBones())
+    if (acts.isEmpty()) return animatedLayers()
     val out = ArrayList<Layer>(layers.size)
-    for (l in layers) {
+    for (l in animatedLayers()) {
         var op = l.opacity
         var tx = l.tx
         var ty = l.ty
@@ -243,7 +243,7 @@ fun DrawingState.effectiveLayers(): List<Layer> {
 /** Malha com os deslocamentos de vértices das ações ativas. */
 fun DrawingState.morphedMesh(l: Layer, m: MeshData): MeshData {
     if (!posedView || recording != null) return m
-    val acts = Smart.active(bones)
+    val acts = Smart.active(posedBones())
     if (acts.isEmpty()) return m
     val rest = m.rest.copyOf()
     var changed = false

@@ -617,7 +617,7 @@ private fun DrawingState.skinNode(
  */
 fun DrawingState.deformedElements(l: Layer): List<Element> {
     if (!posedView) return l.elements
-    val acts = if (recording == null) Smart.active(bones) else emptyList<Pair<SmartAction, Float>>()
+    val acts = if (recording == null) Smart.active(posedBones()) else emptyList<Pair<SmartAction, Float>>()
     var morph = false
     for (p in acts) {
         val a = p.first

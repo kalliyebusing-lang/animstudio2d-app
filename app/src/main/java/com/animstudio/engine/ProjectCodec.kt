@@ -6,7 +6,13 @@ import androidx.compose.ui.graphics.toArgb
 import com.animstudio.rig.Bone
 import com.animstudio.rig.IkChain
 import com.animstudio.rig.MeshData
+import com.animstudio.rig.Animation
 import com.animstudio.rig.BoneDelta
+import com.animstudio.rig.Channel
+import com.animstudio.rig.ChannelRef
+import com.animstudio.rig.Ease
+import com.animstudio.rig.Key
+import com.animstudio.rig.Track
 import com.animstudio.rig.LayerDelta
 import com.animstudio.rig.MeshDelta
 import com.animstudio.rig.MeshOps
@@ -24,12 +30,13 @@ class DocData(
     val nextImageId: Int,
     val settings: ProjectSettings = ProjectSettings(),
     val bones: List<Bone> = emptyList(),
-    val ikChains: List<IkChain> = emptyList()
+    val ikChains: List<IkChain> = emptyList(),
+    val animation: Animation = Animation()
 )
 
 object ProjectCodec {
     const val FORMAT = "animstudio"
-    const val VERSION = 7
+    const val VERSION = 8
 
     class Decoded(val name: String, val doc: DocData)
 
@@ -49,6 +56,7 @@ object ProjectCodec {
         st.put("background", doc.settings.background.toArgb())
         root.put("settings", st)
         root.put("rig", rigToJson(doc.bones, doc.ikChains))
+        root.put("anim", animToJson(doc.animation))
         val arr = JSONArray()
         for (l in doc.layers) arr.put(layerToJson(l))
         root.put("layers", arr)
@@ -85,7 +93,8 @@ object ProjectCodec {
             nextImageId = root.optInt("nextImageId", 1),
             settings = settings,
             bones = rig.first,
-            ikChains = rig.second
+            ikChains = rig.second,
+            animation = jsonToAnim(root.optJSONObject("anim"))
         )
         return Decoded(root.optString("name", "Projeto"), doc)
     }
@@ -284,6 +293,52 @@ object ProjectCodec {
         val ids = IntArray(n * MeshOps.INFL) { ba.getInt(it) }
         val ws = FloatArray(n * MeshOps.INFL) { wa.getDouble(it).toFloat() }
         return MeshData(cols, rows, rest, ids, ws)
+    }
+
+    // ---------- Animação ----------
+
+    private fun animToJson(a: Animation): JSONObject {
+        val o = JSONObject()
+        o.put("loop", a.loop)
+        o.put("loopStart", a.loopStart)
+        o.put("loopEnd", a.loopEnd)
+        val ta = JSONArray()
+        for (t in a.tracks) {
+            val j = JSONObject()
+            j.put("id", t.ref.id)
+            j.put("c", t.ref.channel.name)
+            val ka = JSONArray()
+            for (k in t.keys) {
+                val kj = JSONObject()
+                kj.put("f", k.frame)
+                kj.put("v", k.value.toDouble())
+                kj.put("e", k.ease.name)
+                ka.put(kj)
+            }
+            j.put("keys", ka)
+            ta.put(j)
+        }
+        o.put("tracks", ta)
+        return o
+    }
+
+    private fun jsonToAnim(o: JSONObject?): Animation {
+        if (o == null) return Animation()
+        val tracks = ArrayList<Track>()
+        val ta = o.optJSONArray("tracks") ?: JSONArray()
+        for (i in 0 until ta.length()) {
+            val j = ta.getJSONObject(i)
+            val channel = runCatching { Channel.valueOf(j.getString("c")) }.getOrNull() ?: continue
+            val keys = ArrayList<Key>()
+            val ka = j.optJSONArray("keys") ?: JSONArray()
+            for (n in 0 until ka.length()) {
+                val kj = ka.getJSONObject(n)
+                val ease = runCatching { Ease.valueOf(kj.optString("e", "LINEAR")) }.getOrDefault(Ease.LINEAR)
+                keys.add(Key(kj.getInt("f"), kj.getDouble("v").toFloat(), ease))
+            }
+            tracks.add(Track(ChannelRef(j.getInt("id"), channel), keys))
+        }
+        return Animation(tracks, o.optBoolean("loop", true), o.optInt("loopStart", 0), o.optInt("loopEnd", -1))
     }
 
     // ---------- Rig ----------
