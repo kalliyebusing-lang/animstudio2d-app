@@ -130,7 +130,7 @@ class DrawingState {
 
     /** Mundo de cada osso: em repouso (posed = false) ou com pose, IK e alvos (posed = true). */
     fun boneWorlds(posed: Boolean): Map<Int, BoneWorld> {
-        val rev = revision * 1000003 + (if (mode == AppMode.ANIMATE) frame + 1 else 0)
+        val rev = revision * 1000003 + (if (mode == AppMode.ANIMATE) evalFrame + 1 else 0)
         bones.size
         if (rigCache.rev != rev) {
             rigCache.rest = Skeleton.solve(bones.toList(), emptyList(), false)
@@ -192,6 +192,11 @@ class DrawingState {
     var frame by mutableIntStateOf(0)
     var playing by mutableStateOf(false)
     var autoKey by mutableStateOf(true)
+    var onionSkin by mutableStateOf(false)
+    var onionStep by mutableIntStateOf(1)
+    var ghostFrame: Int? = null
+    val evalFrame: Int
+        get() = ghostFrame ?: frame
     var overrides by mutableStateOf<Map<ChannelRef, Float>>(emptyMap())
     private var posedKey = -1L
     private var posedList: List<Bone> = emptyList()
@@ -199,10 +204,11 @@ class DrawingState {
     /** Ossos com os valores do quadro atual (só no modo ANIMAR). */
     fun posedBones(): List<Bone> {
         if (mode != AppMode.ANIMATE) return bones
-        val key = revision.toLong() * 1000003L + frame
+        val key = revision.toLong() * 1000003L + evalFrame
         bones.size
         if (key != posedKey) {
-            posedList = AnimEval.applyBones(bones, animation, frame, overrides)
+            val over = if (ghostFrame == null) overrides else emptyMap()
+            posedList = AnimEval.applyBones(bones, animation, evalFrame, over)
             posedKey = key
         }
         return posedList

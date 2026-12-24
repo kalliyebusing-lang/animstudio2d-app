@@ -205,6 +205,7 @@ private fun ChannelSlider(
 @Composable
 internal fun TimelinePanel(state: DrawingState) {
     var selection by remember { mutableStateOf<Set<Cell>>(emptySet()) }
+    var graph by remember { mutableStateOf(0) }
     var clip by remember { mutableStateOf<List<Pair<ChannelRef, Key>>>(emptyList()) }
     Playback(state)
 
@@ -254,6 +255,25 @@ internal fun TimelinePanel(state: DrawingState) {
             state.gotoFrame(it.roundToInt())
         }
         DopeSheet(state, rows, selection) { selection = it }
+        ScrollRow {
+            ToolButton(
+                when (graph) {
+                    1 -> "Gráfico: osso"
+                    2 -> "Gráfico: camada"
+                    else -> "Gráfico: não"
+                }
+            ) { graph = (graph + 1) % 3 }
+            ToolButton(if (state.onionSkin) "Onion skin: sim" else "Onion skin: não") {
+                state.onionSkin = !state.onionSkin
+            }
+            if (state.onionSkin) {
+                Text("Passo: " + state.onionStep)
+                ToolButton("-", enabled = state.onionStep > 1) { state.onionStep -= 1 }
+                ToolButton("+", enabled = state.onionStep < 10) { state.onionStep += 1 }
+            }
+        }
+        if (graph == 1 && bone != null) GraphEditor(state, true, bone.id)
+        if (graph == 2 && layer != null) GraphEditor(state, false, layer.id)
         ScrollRow {
             ToolButton("Chave osso", enabled = bone != null) { if (bone != null) state.keyNow(true, bone.id) }
             ToolButton("Chave camada", enabled = layer != null) { if (layer != null) state.keyNow(false, layer.id) }

@@ -330,7 +330,7 @@ fun AnimStudioApp() {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Text(
-                    "AnimStudio 2D v9-anim · " + state.projectName + (if (state.dirty) " *" else ""),
+                    "AnimStudio 2D v10-grafico · " + state.projectName + (if (state.dirty) " *" else ""),
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )

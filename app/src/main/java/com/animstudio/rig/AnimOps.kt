@@ -18,8 +18,8 @@ fun DrawingState.gotoFrame(f: Int) {
 fun DrawingState.animatedLayers(): List<Layer> {
     if (mode != AppMode.ANIMATE) return layers
     val a = animation
-    val f = frame
-    val o = overrides
+    val f = evalFrame
+    val o = if (ghostFrame == null) overrides else emptyMap()
     return layers.map { AnimEval.applyLayer(it, a, f, o) }
 }
 

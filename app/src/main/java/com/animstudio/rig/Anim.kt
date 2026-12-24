@@ -12,7 +12,7 @@ enum class Channel(val isBone: Boolean) {
 
 enum class Ease(val label: String) {
     LINEAR("Linear"), EASE_IN("Ease in"), EASE_OUT("Ease out"), EASE_IN_OUT("Ease in-out"),
-    STEP("Step"), BOUNCE("Bounce"), ELASTIC("Elastic")
+    STEP("Step"), BOUNCE("Bounce"), ELASTIC("Elastic"), BEZIER("Bezier")
 }
 
 data class ChannelRef(val id: Int, val channel: Channel)
@@ -20,7 +20,15 @@ data class ChannelRef(val id: Int, val channel: Channel)
 /** Célula do dope sheet: um osso ou camada num quadro. */
 data class Cell(val isBone: Boolean, val id: Int, val frame: Int)
 
-data class Key(val frame: Int, val value: Float, val ease: Ease = Ease.LINEAR)
+data class Key(
+    val frame: Int,
+    val value: Float,
+    val ease: Ease = Ease.LINEAR,
+    val x1: Float = 0.42f,
+    val y1: Float = 0f,
+    val x2: Float = 0.58f,
+    val y2: Float = 1f
+)
 
 data class Track(val ref: ChannelRef, val keys: List<Key>)
 
@@ -61,11 +69,28 @@ object AnimEval {
         Ease.EASE_OUT -> 1f - (1f - t) * (1f - t)
         Ease.EASE_IN_OUT -> if (t < 0.5f) 2f * t * t else 1f - 2f * (1f - t) * (1f - t)
         Ease.STEP -> 0f
+        Ease.BEZIER -> t
         Ease.BOUNCE -> bounce(t)
         Ease.ELASTIC ->
             if (t <= 0f) 0f
             else if (t >= 1f) 1f
             else (2.0.pow(-10.0 * t) * sin((t * 10.0 - 0.75) * (2.0 * PI / 3.0))).toFloat() + 1f
+    }
+
+    private fun cubic(a: Float, b: Float, u: Float): Float {
+        val o = 1f - u
+        return 3f * o * o * u * a + 3f * o * u * u * b + u * u * u
+    }
+
+    /** Curva Bezier entre (0,0) e (1,1), como nas curvas de tempo. */
+    fun bezier(k: Key, t: Float): Float {
+        var lo = 0f
+        var hi = 1f
+        for (i in 0 until 24) {
+            val m = (lo + hi) / 2f
+            if (cubic(k.x1, k.x2, m) < t) lo = m else hi = m
+        }
+        return cubic(k.y1, k.y2, (lo + hi) / 2f)
     }
 
     fun value(keys: List<Key>, frame: Int): Float {
@@ -77,7 +102,8 @@ object AnimEval {
         val a = keys[i]
         val b = keys[i + 1]
         val t = (frame - a.frame).toFloat() / (b.frame - a.frame)
-        return a.value + (b.value - a.value) * ease(a.ease, t)
+        val s = if (a.ease == Ease.BEZIER) bezier(a, t) else ease(a.ease, t)
+        return a.value + (b.value - a.value) * s
     }
 
     /** Cria ou atualiza uma chave. Na primeira chave de um canal guarda também o valor base no quadro 0. */
@@ -91,7 +117,8 @@ object AnimEval {
         }
         val keys = old.filter { it.frame != frame }.toMutableList()
         if (old.isEmpty() && frame > 0) keys.add(Key(0, base, def))
-        keys.add(Key(frame, v, old.firstOrNull { it.frame == frame }?.ease ?: def))
+        val prevKey = old.firstOrNull { it.frame == frame }
+        keys.add(prevKey?.copy(value = v) ?: Key(frame, v, def))
         keys.sortBy { it.frame }
         return a.copy(tracks = a.tracks.filter { it.ref != ref } + Track(ref, keys))
     }

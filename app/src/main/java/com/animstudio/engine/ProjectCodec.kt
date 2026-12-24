@@ -313,6 +313,10 @@ object ProjectCodec {
                 kj.put("f", k.frame)
                 kj.put("v", k.value.toDouble())
                 kj.put("e", k.ease.name)
+                kj.put("x1", k.x1.toDouble())
+                kj.put("y1", k.y1.toDouble())
+                kj.put("x2", k.x2.toDouble())
+                kj.put("y2", k.y2.toDouble())
                 ka.put(kj)
             }
             j.put("keys", ka)
@@ -334,7 +338,13 @@ object ProjectCodec {
             for (n in 0 until ka.length()) {
                 val kj = ka.getJSONObject(n)
                 val ease = runCatching { Ease.valueOf(kj.optString("e", "LINEAR")) }.getOrDefault(Ease.LINEAR)
-                keys.add(Key(kj.getInt("f"), kj.getDouble("v").toFloat(), ease))
+                keys.add(
+                    Key(
+                        kj.getInt("f"), kj.getDouble("v").toFloat(), ease,
+                        kj.optDouble("x1", 0.42).toFloat(), kj.optDouble("y1", 0.0).toFloat(),
+                        kj.optDouble("x2", 0.58).toFloat(), kj.optDouble("y2", 1.0).toFloat()
+                    )
+                )
             }
             tracks.add(Track(ChannelRef(j.getInt("id"), channel), keys))
         }

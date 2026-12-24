@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
@@ -66,6 +67,7 @@ import com.animstudio.engine.ViewTransform
 import com.animstudio.rig.rigCancel
 import com.animstudio.rig.rigDown
 import com.animstudio.rig.rigMove
+import com.animstudio.rig.AppMode
 import com.animstudio.rig.MeshData
 import com.animstudio.rig.deformedElements
 import com.animstudio.rig.effectiveLayers
@@ -310,6 +312,7 @@ fun DrawingCanvas(
                     .fillMaxSize()
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             ) {
+                drawOnion(state, measurer)
                 drawAllLayers(state, measurer)
 
                 val act = state.active
@@ -665,5 +668,26 @@ private fun DrawScope.drawMeshImage(state: DrawingState, l: Layer, img: ImageBit
         val paint = android.graphics.Paint()
         paint.isFilterBitmap = true
         canvas.nativeCanvas.drawBitmapMesh(img.asAndroidBitmap(), mesh.cols, mesh.rows, verts, 0, null, 0, paint)
+    }
+}
+
+private fun DrawScope.drawOnion(state: DrawingState, measurer: TextMeasurer) {
+    if (state.mode != AppMode.ANIMATE || !state.onionSkin || state.playing) return
+    val current = state.frame
+    val last = state.settings.durationFrames - 1
+    val ghosts = listOf(
+        Pair(current - state.onionStep, Color(0x99E53935)),
+        Pair(current + state.onionStep, Color(0x9943A047))
+    )
+    for ((f, tint) in ghosts) {
+        if (f < 0 || f > last) continue
+        val paint = Paint()
+        paint.alpha = 0.5f
+        paint.colorFilter = ColorFilter.tint(tint, BlendMode.SrcAtop)
+        drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+        state.ghostFrame = f
+        drawAllLayers(state, measurer)
+        state.ghostFrame = null
+        drawContext.canvas.restore()
     }
 }
