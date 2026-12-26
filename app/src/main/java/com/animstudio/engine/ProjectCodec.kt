@@ -12,6 +12,8 @@ import com.animstudio.rig.Channel
 import com.animstudio.rig.ChannelRef
 import com.animstudio.rig.Ease
 import com.animstudio.rig.Key
+import com.animstudio.rig.Pose
+import com.animstudio.rig.PoseJson
 import com.animstudio.rig.Track
 import com.animstudio.rig.LayerDelta
 import com.animstudio.rig.MeshDelta
@@ -31,12 +33,13 @@ class DocData(
     val settings: ProjectSettings = ProjectSettings(),
     val bones: List<Bone> = emptyList(),
     val ikChains: List<IkChain> = emptyList(),
-    val animation: Animation = Animation()
+    val animation: Animation = Animation(),
+    val poses: List<Pose> = emptyList()
 )
 
 object ProjectCodec {
     const val FORMAT = "animstudio"
-    const val VERSION = 8
+    const val VERSION = 9
 
     class Decoded(val name: String, val doc: DocData)
 
@@ -57,6 +60,7 @@ object ProjectCodec {
         root.put("settings", st)
         root.put("rig", rigToJson(doc.bones, doc.ikChains))
         root.put("anim", animToJson(doc.animation))
+        root.put("poses", PoseJson.toJson(doc.poses))
         val arr = JSONArray()
         for (l in doc.layers) arr.put(layerToJson(l))
         root.put("layers", arr)
@@ -94,7 +98,8 @@ object ProjectCodec {
             settings = settings,
             bones = rig.first,
             ikChains = rig.second,
-            animation = jsonToAnim(root.optJSONObject("anim"))
+            animation = jsonToAnim(root.optJSONObject("anim")),
+            poses = PoseJson.fromJson(root.optJSONArray("poses"))
         )
         return Decoded(root.optString("name", "Projeto"), doc)
     }

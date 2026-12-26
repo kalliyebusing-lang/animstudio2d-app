@@ -102,6 +102,7 @@ fun AnimStudioApp() {
     var colorTarget by remember { mutableStateOf(ColorTarget.CONTORNO) }
     var panelOpen by remember { mutableStateOf(true) }
     var layersOpen by remember { mutableStateOf(false) }
+    var posesOpen by remember { mutableStateOf(false) }
     var projectOpen by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var dialogMode by remember { mutableIntStateOf(0) }
@@ -330,7 +331,7 @@ fun AnimStudioApp() {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Text(
-                    "AnimStudio 2D v10-grafico · " + state.projectName + (if (state.dirty) " *" else ""),
+                    "AnimStudio 2D v11-poses · " + state.projectName + (if (state.dirty) " *" else ""),
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
@@ -364,6 +365,9 @@ fun AnimStudioApp() {
                     ToolButton("Repor vista") { view.reset() }
                     ToolButton(if (projectOpen) "Ocultar projeto" else "Projeto") { projectOpen = !projectOpen }
                     ToolButton(if (layersOpen) "Ocultar camadas" else "Camadas") { layersOpen = !layersOpen }
+                    if (state.mode != AppMode.DRAW) {
+                        ToolButton(if (posesOpen) "Ocultar poses" else "Poses") { posesOpen = !posesOpen }
+                    }
                     ToolButton(if (panelOpen) "Ocultar estilo" else "Mostrar estilo") { panelOpen = !panelOpen }
                     ToolButton(if (dark) "Tema claro" else "Tema escuro") { dark = !dark }
                 }
@@ -497,11 +501,15 @@ fun AnimStudioApp() {
                     )
                 }
 
-                if (state.mode == AppMode.ANIMATE) {
+                if (posesOpen && state.mode != AppMode.DRAW) {
+                    PosePanel(state)
+                }
+
+                if (state.mode == AppMode.ANIMATE && !posesOpen) {
                     TimelinePanel(state)
                 }
 
-                if (state.mode == AppMode.RIG) {
+                if (state.mode == AppMode.RIG && !posesOpen) {
                     RigPanel(state) { t ->
                         tool = t
                         state.posedView = (t == Tool.BONE_POSE)

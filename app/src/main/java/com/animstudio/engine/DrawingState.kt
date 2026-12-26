@@ -14,6 +14,7 @@ import com.animstudio.rig.AnimEval
 import com.animstudio.rig.Animation
 import com.animstudio.rig.AppMode
 import com.animstudio.rig.ChannelRef
+import com.animstudio.rig.Pose
 import com.animstudio.rig.Bone
 import com.animstudio.rig.BoneWorld
 import com.animstudio.rig.IkChain
@@ -193,6 +194,7 @@ class DrawingState {
     var playing by mutableStateOf(false)
     var autoKey by mutableStateOf(true)
     var onionSkin by mutableStateOf(false)
+    var poses by mutableStateOf<List<Pose>>(emptyList())
     var onionStep by mutableIntStateOf(1)
     var ghostFrame: Int? = null
     val evalFrame: Int
@@ -278,7 +280,7 @@ class DrawingState {
         revision += 1
     }
 
-    fun snapshotDocument(): DocData = DocData(layers.toList(), activeId, nextId, nextImageId, settings, bones.toList(), ikChains.toList(), animation)
+    fun snapshotDocument(): DocData = DocData(layers.toList(), activeId, nextId, nextImageId, settings, bones.toList(), ikChains.toList(), animation, poses)
 
     fun imageBytesCopy(): Map<Int, ByteArray> = HashMap(imageBytes)
 
@@ -312,6 +314,7 @@ class DrawingState {
         rigPending = PendingAction.NONE
         recording = null
         animation = doc.animation
+        poses = doc.poses
         frame = 0
         playing = false
         overrides = emptyMap()
