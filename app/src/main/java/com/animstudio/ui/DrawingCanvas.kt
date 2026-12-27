@@ -455,7 +455,7 @@ private fun DrawScope.drawLayerContent(state: DrawingState, l: Layer, measurer: 
             }
         }
         LayerType.IMAGE, LayerType.REFERENCE -> {
-            val img = state.images[l.imageId]
+            val img = if (state.exporting && l.type == LayerType.REFERENCE) null else state.images[l.imageId]
             if (img != null) {
                 val mesh = l.mesh
                 if (mesh != null) drawMeshImage(state, l, img, mesh) else drawFitImage(img)

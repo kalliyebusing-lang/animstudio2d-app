@@ -197,6 +197,7 @@ class DrawingState {
     var poses by mutableStateOf<List<Pose>>(emptyList())
     var onionStep by mutableIntStateOf(1)
     var ghostFrame: Int? = null
+    var exporting: Boolean = false
     val evalFrame: Int
         get() = ghostFrame ?: frame
     var overrides by mutableStateOf<Map<ChannelRef, Float>>(emptyMap())

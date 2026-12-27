@@ -103,6 +103,7 @@ fun AnimStudioApp() {
     var panelOpen by remember { mutableStateOf(true) }
     var layersOpen by remember { mutableStateOf(false) }
     var posesOpen by remember { mutableStateOf(false) }
+    var exportOpen by remember { mutableStateOf(false) }
     var projectOpen by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var dialogMode by remember { mutableIntStateOf(0) }
@@ -331,7 +332,7 @@ fun AnimStudioApp() {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Text(
-                    "AnimStudio 2D v11-poses · " + state.projectName + (if (state.dirty) " *" else ""),
+                    "AnimStudio 2D v12-export · " + state.projectName + (if (state.dirty) " *" else ""),
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
@@ -367,6 +368,12 @@ fun AnimStudioApp() {
                     ToolButton(if (layersOpen) "Ocultar camadas" else "Camadas") { layersOpen = !layersOpen }
                     if (state.mode != AppMode.DRAW) {
                         ToolButton(if (posesOpen) "Ocultar poses" else "Poses") { posesOpen = !posesOpen }
+                        if (state.mode == AppMode.ANIMATE) {
+                            ToolButton("Exportar imagem/vídeo") {
+                                state.playing = false
+                                exportOpen = true
+                            }
+                        }
                     }
                     ToolButton(if (panelOpen) "Ocultar estilo" else "Mostrar estilo") { panelOpen = !panelOpen }
                     ToolButton(if (dark) "Tema claro" else "Tema escuro") { dark = !dark }
@@ -499,6 +506,10 @@ fun AnimStudioApp() {
                         },
                         onNotice = { notice = it }
                     )
+                }
+
+                if (exportOpen && state.mode == AppMode.ANIMATE) {
+                    ExportDialog(state) { exportOpen = false }
                 }
 
                 if (posesOpen && state.mode != AppMode.DRAW) {
