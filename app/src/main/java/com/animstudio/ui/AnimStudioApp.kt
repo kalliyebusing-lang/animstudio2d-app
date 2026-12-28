@@ -7,6 +7,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -114,8 +117,8 @@ private val darkScheme = darkColorScheme(
     primary = Color(0xFF1E6BFF), onPrimary = Color.White,
     primaryContainer = Color(0xFF17335F), onPrimaryContainer = Color(0xFFE6EEFF),
     background = Color(0xFF0A0F2A), onBackground = Color(0xFFE6EAF2),
-    surface = Color(0xFF10163A), onSurface = Color(0xFFE6EAF2),
-    surfaceVariant = Color(0xFF1B2352), onSurfaceVariant = Color(0xFFB8C1D6),
+    surface = Color(0xFF151B45), onSurface = Color(0xFFE6EAF2),
+    surfaceVariant = Color(0xFF212A5C), onSurfaceVariant = Color(0xFFB8C1D6),
     outline = Color(0xFF343F7A)
 )
 
@@ -156,6 +159,8 @@ fun AnimStudioApp() {
     var showProps by remember { mutableStateOf(false) }
     var showHome by remember { mutableStateOf(true) }
     var swatchTick by remember { mutableIntStateOf(0) }
+    var colorTab by remember { mutableIntStateOf(0) }
+    var layerAdding by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     var projectFiles by remember { mutableStateOf<List<File>>(emptyList()) }
@@ -383,7 +388,7 @@ fun AnimStudioApp() {
         if (save && c !in palette) {
             recentColors.remove(c)
             recentColors.add(0, c)
-            while (recentColors.size > 9) recentColors.removeAt(recentColors.lastIndex)
+            while (recentColors.size > 6) recentColors.removeAt(recentColors.lastIndex)
         }
     }
 
@@ -447,7 +452,7 @@ fun AnimStudioApp() {
                         panel = if (panel == Panel.PROJECT) Panel.NONE else Panel.PROJECT
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("AnimStudio 2D v15", fontSize = 15.sp, color = c.onSurface)
+                        Text("AnimStudio 2D v16", fontSize = 15.sp, color = c.onSurface)
                         Text(
                             state.projectName + (if (state.dirty) " *" else ""),
                             fontSize = 11.sp,
@@ -552,7 +557,7 @@ fun AnimStudioApp() {
                             .width(216.dp)
 
                         if (showRail && showProps && state.mode == AppMode.RIG) {
-                            SideMenu("Rig", Ico.BONE, flyMod, { showProps = false }) {
+                            SideMenu("Rig", flyMod, { showProps = false }) {
                                 RigPanel(state) { t ->
                                     tool = t
                                     state.posedView = (t == Tool.BONE_POSE)
@@ -565,8 +570,7 @@ fun AnimStudioApp() {
                             val shapes = tool == Tool.LINE || tool == Tool.RECT || tool == Tool.ELLIPSE ||
                                 tool == Tool.POLYGON || tool == Tool.STAR || tool == Tool.PEN
                             val colored = shapes || tool == Tool.PENCIL || tool == Tool.BUCKET || tool == Tool.EDIT
-                            val icon = drawTools.firstOrNull { it.first == tool }?.third ?: Ico.SLIDERS
-                            SideMenu(name, icon, flyMod, { showProps = false }) {
+                            SideMenu(name, flyMod, { showProps = false }) {
                                     if (tool == Tool.PENCIL) {
                                         listOf("Redondo", "Quadrado", "Pontilhado").forEachIndexed { i, label ->
                                             BrushRow(label, i, brush == i) { brush = i }
@@ -624,24 +628,12 @@ fun AnimStudioApp() {
                                             ToolButton("Preench.", selected = colorTarget == ColorTarget.PREENCHIMENTO) {
                                                 colorTarget = ColorTarget.PREENCHIMENTO
                                             }
-                                            ToolButton("+ Cor") { showColorPicker = true }
                                         }
-                                        ScrollRow {
-                                            (recentColors + palette).forEach { color ->
-                                                Box(
-                                                    Modifier
-                                                        .size(30.dp)
-                                                        .clip(CircleShape)
-                                                        .background(color)
-                                                        .border(
-                                                            if (color == targetColor) 3.dp else 1.dp,
-                                                            if (color == targetColor) c.primary else c.outline,
-                                                            CircleShape
-                                                        )
-                                                        .clickable { setTargetColor(color, false) }
-                                                )
-                                            }
-                                        }
+                                        PaletteGrid(
+                                            (palette.take(12 - recentColors.size) + recentColors),
+                                            targetColor,
+                                            { showColorPicker = true }
+                                        ) { setTargetColor(it, false) }
                                     }
                                     if (shapes) ScrollRow {
                                         ToolButton(if (hasStroke) "Contorno: sim" else "Contorno: não") {
@@ -672,62 +664,105 @@ fun AnimStudioApp() {
                         if (panel != Panel.NONE && panel != Panel.TIMELINE) {
                             val item = tabs.firstOrNull { it.first == panel }
                             val sideMod = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 30.dp, bottom = 4.dp, end = 2.dp)
-                                .width(228.dp)
-                            SideMenu(
-                                item?.second ?: "Projeto",
-                                item?.third ?: Ico.FOLDER,
-                                sideMod,
-                                { panel = Panel.NONE }
-                            ) {
+                                .align(if (panel == Panel.LAYERS) Alignment.TopStart else Alignment.TopEnd)
+                                .padding(top = 30.dp, bottom = 4.dp, start = 2.dp, end = 2.dp)
+                                .width(204.dp)
+                            val header: (@Composable RowScope.() -> Unit)? = when (panel) {
+                                Panel.COLOR -> {
+                                    {
+                                        HeaderTab("Cor", colorTab == 0, Modifier.weight(1f)) { colorTab = 0 }
+                                        HeaderTab("Pincéis", colorTab == 1, Modifier.weight(1f)) { colorTab = 1 }
+                                    }
+                                }
+                                Panel.LAYERS -> {
+                                    {
+                                        Text(
+                                            "Camadas",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            "+",
+                                            fontSize = 24.sp,
+                                            modifier = Modifier
+                                                .clickable { layerAdding = !layerAdding }
+                                                .padding(horizontal = 10.dp)
+                                        )
+                                    }
+                                }
+                                else -> null
+                            }
+                            SideMenu(item?.second ?: "Projeto", sideMod, { panel = Panel.NONE }, header) {
                                 when (panel) {
-                                    Panel.COLOR -> {
+                                    Panel.COLOR -> if (colorTab == 0) {
                                         ScrollRow {
-                                            ToolButton("Contorno", selected = colorTarget == ColorTarget.CONTORNO) {
+                                            ToolButton("Traço", selected = colorTarget == ColorTarget.CONTORNO) {
                                                 colorTarget = ColorTarget.CONTORNO
                                             }
-                                            ToolButton("Preench.", selected = colorTarget == ColorTarget.PREENCHIMENTO) {
+                                            ToolButton("Cor 1", selected = colorTarget == ColorTarget.PREENCHIMENTO) {
                                                 colorTarget = ColorTarget.PREENCHIMENTO
                                             }
                                             ToolButton("Cor 2", selected = colorTarget == ColorTarget.COR2) {
                                                 colorTarget = ColorTarget.COR2
                                             }
                                         }
-                                        androidx.compose.runtime.key(colorTarget, swatchTick) {
-                                            ColorSquare(
-                                                targetColor,
-                                                { setTargetColor(it, false) },
-                                                { setTargetColor(it, true) }
-                                            )
-                                        }
-                                        (palette + recentColors).chunked(6).forEach { line ->
-                                            Row(
-                                                Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            key(colorTarget, swatchTick) {
+                                                ColorWheel(
+                                                    targetColor,
+                                                    { setTargetColor(it, false) },
+                                                    { setTargetColor(it, false) }
+                                                )
+                                            }
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                line.forEach { color ->
+                                                Box(Modifier.clickable { selectTool(Tool.PICK) }.padding(4.dp)) {
+                                                    Glyph(Ico.DROPPER, c.onSurface)
+                                                }
+                                                listOf(Color.Black, Color.White, targetColor).forEach { dot ->
                                                     Box(
                                                         Modifier
                                                             .size(28.dp)
                                                             .clip(CircleShape)
-                                                            .background(color)
-                                                            .border(
-                                                                if (color == targetColor) 3.dp else 1.dp,
-                                                                if (color == targetColor) c.primary else c.outline,
-                                                                CircleShape
-                                                            )
+                                                            .background(dot)
+                                                            .border(1.dp, c.outline, CircleShape)
                                                             .clickable {
-                                                                setTargetColor(color, false)
+                                                                setTargetColor(dot, false)
                                                                 swatchTick++
                                                             }
                                                     )
                                                 }
                                             }
                                         }
+                                        PaletteGrid(
+                                            (palette.take(12 - recentColors.size) + recentColors),
+                                            targetColor,
+                                            { setTargetColor(targetColor, true) }
+                                        ) {
+                                            setTargetColor(it, false)
+                                            swatchTick++
+                                        }
+                                    } else {
+                                        listOf("Redondo", "Quadrado", "Pontilhado").forEachIndexed { i, label ->
+                                            BrushRow(label, i, brush == i) { brush = i }
+                                        }
+                                        SliderRow("Espessura", width, 1f..40f, width.toInt().toString()) { width = it }
+                                        SliderRow(
+                                            "Opacidade", opacity, 0.05f..1f,
+                                            (opacity * 100).toInt().toString() + "%"
+                                        ) { opacity = it }
                                     }
                                     Panel.LAYERS -> LayersPanel(
                                         state = state,
+                                        adding = layerAdding,
+                                        onAdded = { layerAdding = false },
                                         onImport = { asRef ->
                                             importAsReference = asRef
                                             picker.launch("image/*")

@@ -82,7 +82,10 @@ internal fun SliderRow(
 ) {
     if (LocalAsList.current) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            Text(label + ": " + display, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth()) {
+                Text(label, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text(display, fontSize = 12.sp)
+            }
             Slider(
                 value = value,
                 onValueChange = onChange,
