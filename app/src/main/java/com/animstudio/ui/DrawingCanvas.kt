@@ -98,7 +98,7 @@ fun DrawingCanvas(
 
     Box(
         modifier = modifier
-            .background(Color(0xFF8A8A8A))
+            .background(Color(0xFF0E1420))
             .clipToBounds()
             .onSizeChanged { view.viewport = Size(it.width.toFloat(), it.height.toFloat()) }
             .pointerInput(Unit) {

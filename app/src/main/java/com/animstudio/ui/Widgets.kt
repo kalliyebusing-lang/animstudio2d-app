@@ -1,23 +1,23 @@
 package com.animstudio.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -29,8 +29,8 @@ internal fun ScrollRow(content: @Composable RowScope.() -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(scroll)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
@@ -38,9 +38,10 @@ internal fun ScrollRow(content: @Composable RowScope.() -> Unit) {
             Text(
                 "‹",
                 fontSize = 26.sp,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
                     .padding(horizontal = 8.dp)
             )
         }
@@ -48,9 +49,10 @@ internal fun ScrollRow(content: @Composable RowScope.() -> Unit) {
             Text(
                 "›",
                 fontSize = 26.sp,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
                     .padding(horizontal = 8.dp)
             )
         }
@@ -69,10 +71,10 @@ internal fun SliderRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label)
+        Text(label, fontSize = 12.sp)
         Slider(
             value = value,
             onValueChange = onChange,
@@ -82,7 +84,7 @@ internal fun SliderRow(
                 .weight(1f)
                 .padding(horizontal = 12.dp)
         )
-        Text(display)
+        Text(display, fontSize = 12.sp)
     }
 }
 
@@ -93,10 +95,19 @@ internal fun ToolButton(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    val pad = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-    if (selected) {
-        Button(onClick = onClick, enabled = enabled, contentPadding = pad) { Text(text) }
-    } else {
-        OutlinedButton(onClick = onClick, enabled = enabled, contentPadding = pad) { Text(text) }
+    val c = MaterialTheme.colorScheme
+    val ink = when {
+        !enabled -> c.onSurface.copy(alpha = 0.35f)
+        selected -> c.onPrimary
+        else -> c.onSurface
+    }
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) c.primary else c.surfaceVariant)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp)
+    ) {
+        Text(text, color = ink, fontSize = 13.sp)
     }
 }

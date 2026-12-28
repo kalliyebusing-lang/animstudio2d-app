@@ -51,7 +51,7 @@ import kotlin.math.roundToInt
 private data class SheetRow(val isBone: Boolean, val id: Int, val name: String)
 
 @Composable
-private fun Playback(state: DrawingState) {
+internal fun Playback(state: DrawingState) {
     DisposableEffect(state.playing) {
         val handler = Handler(Looper.getMainLooper())
         val t0 = SystemClock.uptimeMillis()
@@ -207,7 +207,6 @@ internal fun TimelinePanel(state: DrawingState) {
     var selection by remember { mutableStateOf<Set<Cell>>(emptySet()) }
     var graph by remember { mutableStateOf(0) }
     var clip by remember { mutableStateOf<List<Pair<ChannelRef, Key>>>(emptyList()) }
-    Playback(state)
 
     val anim = state.animation
     val bone = state.bones.firstOrNull { it.id == state.selectedBone }
