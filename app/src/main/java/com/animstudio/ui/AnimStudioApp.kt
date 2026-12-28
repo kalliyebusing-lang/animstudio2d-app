@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -102,12 +105,12 @@ private fun rigIcon(t: Tool): Ico = when (t) {
 }
 
 private val darkScheme = darkColorScheme(
-    primary = Color(0xFF2F7BFF), onPrimary = Color.White,
+    primary = Color(0xFF1E6BFF), onPrimary = Color.White,
     primaryContainer = Color(0xFF17335F), onPrimaryContainer = Color(0xFFE6EEFF),
-    background = Color(0xFF0B0F17), onBackground = Color(0xFFE6EAF2),
-    surface = Color(0xFF111827), onSurface = Color(0xFFE6EAF2),
-    surfaceVariant = Color(0xFF1C2537), onSurfaceVariant = Color(0xFFB8C1D6),
-    outline = Color(0xFF33405A)
+    background = Color(0xFF0A0F2A), onBackground = Color(0xFFE6EAF2),
+    surface = Color(0xFF10163A), onSurface = Color(0xFFE6EAF2),
+    surfaceVariant = Color(0xFF1B2352), onSurfaceVariant = Color(0xFFB8C1D6),
+    outline = Color(0xFF343F7A)
 )
 
 private val lightScheme = lightColorScheme(primary = Color(0xFF1F66E5))
@@ -141,6 +144,10 @@ fun AnimStudioApp() {
     var showStage by remember { mutableStateOf(false) }
     var showColorPicker by remember { mutableStateOf(false) }
     var exportOpen by remember { mutableStateOf(false) }
+    var showTop by remember { mutableStateOf(true) }
+    var showRail by remember { mutableStateOf(true) }
+    var showBar by remember { mutableStateOf(true) }
+    var showProps by remember { mutableStateOf(false) }
     var projectFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var deleteTarget by remember { mutableStateOf<File?>(null) }
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -321,8 +328,9 @@ fun AnimStudioApp() {
             else -> Tool.PENCIL
         }
         state.posedView = m == AppMode.ANIMATE
+        showProps = m == AppMode.RIG
         panel = when (m) {
-            AppMode.RIG -> Panel.RIG
+            AppMode.RIG -> Panel.NONE
             AppMode.ANIMATE -> Panel.TIMELINE
             else -> Panel.NONE
         }
@@ -330,6 +338,7 @@ fun AnimStudioApp() {
     }
 
     fun selectTool(t: Tool) {
+        showProps = if (tool == t) !showProps else true
         if (tool == Tool.PEN && t != Tool.PEN) state.commitPen(false, style)
         tool = t
         notice = ""
@@ -337,6 +346,7 @@ fun AnimStudioApp() {
     }
 
     fun selectRigTool(t: Tool) {
+        showProps = if (tool == t) !showProps else true
         tool = t
         state.posedView = (t == Tool.BONE_POSE)
         state.rigPending = PendingAction.NONE
@@ -391,7 +401,7 @@ fun AnimStudioApp() {
             Triple(Panel.PROJECT, "Projeto", Ico.FOLDER)
         )
         AppMode.RIG -> listOf(
-            Triple(Panel.RIG, "Osso", Ico.BONE),
+            
             Triple(Panel.LAYERS, "Camadas", Ico.LAYERS),
             Triple(Panel.POSES, "Poses", Ico.POSE),
             Triple(Panel.PROJECT, "Projeto", Ico.FOLDER)
@@ -411,6 +421,7 @@ fun AnimStudioApp() {
 
             Column(Modifier.fillMaxSize()) {
                 // ---------- Barra de cima ----------
+                if (showTop) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -423,7 +434,7 @@ fun AnimStudioApp() {
                         panel = if (panel == Panel.PROJECT) Panel.NONE else Panel.PROJECT
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("AnimStudio 2D v13", fontSize = 15.sp, color = c.onSurface)
+                        Text("AnimStudio 2D v14", fontSize = 15.sp, color = c.onSurface)
                         Text(
                             state.projectName + (if (state.dirty) " *" else ""),
                             fontSize = 11.sp,
@@ -486,106 +497,195 @@ fun AnimStudioApp() {
                     }
                 }
 
+                }
                 // ---------- Palco ----------
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) {
-                    DrawingCanvas(
-                        state = state,
-                        view = view,
-                        tool = tool,
-                        style = style,
-                        brushWidth = width,
-                        sides = sides,
-                        onPick = { picked -> setTargetColor(picked, true) },
-                        onNotice = { notice = it },
-                        modifier = Modifier.fillMaxSize()
-                    )
-
-                    ToolRail(
-                        rail,
-                        Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
-                    )
-
-                    Column(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        IconButtonBox(Ico.FIT, true) { view.reset() }
-                        if (state.mode == AppMode.ANIMATE) {
-                            IconButtonBox(if (state.playing) Ico.PAUSE else Ico.PLAY, true) {
-                                state.playing = !state.playing
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    if (showRail) ToolRail(rail, Modifier.fillMaxHeight().padding(3.dp))
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        DrawingCanvas(
+                            state = state,
+                            view = view,
+                            tool = tool,
+                            style = style,
+                            brushWidth = width,
+                            sides = sides,
+                            onPick = { picked -> setTargetColor(picked, true) },
+                            onNotice = { notice = it },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        HideTab(
+                            if (showTop) "⌃ topo" else "⌄ topo",
+                            Modifier.align(Alignment.TopCenter)
+                        ) { showTop = !showTop }
+                        HideTab(
+                            if (showRail) "‹" else "›",
+                            Modifier.align(Alignment.CenterStart)
+                        ) { showRail = !showRail }
+                        Column(
+                            Modifier.align(Alignment.TopEnd).padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            IconButtonBox(Ico.FIT, true) { view.reset() }
+                            if (state.mode == AppMode.ANIMATE) {
+                                IconButtonBox(if (state.playing) Ico.PAUSE else Ico.PLAY, true) {
+                                    state.playing = !state.playing
+                                }
                             }
                         }
-                    }
 
-                    Column(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                    ) {
+                        val flyMod = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 22.dp, end = 6.dp, top = 40.dp)
+                            .widthIn(max = 250.dp)
+
+                        if (showRail && showProps && state.mode == AppMode.RIG) {
+                            Flyout("Rig", flyMod, { showProps = false }) {
+                                Box(Modifier.heightIn(max = 270.dp)) {
+                                    RigPanel(state) { t ->
+                                        tool = t
+                                        state.posedView = (t == Tool.BONE_POSE)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (showRail && showProps && state.mode == AppMode.DRAW) {
+                            val name = drawTools.firstOrNull { it.first == tool }?.second ?: "Ferramenta"
+                            val shapes = tool == Tool.LINE || tool == Tool.RECT || tool == Tool.ELLIPSE ||
+                                tool == Tool.POLYGON || tool == Tool.STAR || tool == Tool.PEN
+                            val colored = shapes || tool == Tool.PENCIL || tool == Tool.BUCKET || tool == Tool.EDIT
+                            Flyout(name, flyMod, { showProps = false }) {
+                                Column(
+                                    Modifier.heightIn(max = 270.dp).verticalScroll(rememberScrollState())
+                                ) {
+                                    if (tool == Tool.PEN) ScrollRow {
+                                        ToolButton("Concluir", enabled = state.penNodes.size >= 2) {
+                                            state.commitPen(false, style)
+                                        }
+                                        ToolButton("Fechar", enabled = state.penNodes.size >= 3) {
+                                            state.commitPen(true, style)
+                                        }
+                                        ToolButton("Cancelar", enabled = state.penNodes.isNotEmpty()) {
+                                            state.cancelPen()
+                                        }
+                                    }
+                                    if (tool == Tool.EDIT) {
+                                        val hasShape = state.selected >= 0
+                                        val hasNode = state.selectedNode >= 0
+                                        ScrollRow {
+                                            ToolButton("Aplicar estilo", enabled = hasShape) {
+                                                state.applyStyleToSelected(style)
+                                            }
+                                            ToolButton("Eliminar", enabled = hasShape) { state.deleteSelected() }
+                                            ToolButton("Abrir/Fechar", enabled = hasShape) {
+                                                state.toggleClosedSelected()
+                                            }
+                                        }
+                                        ScrollRow {
+                                            ToolButton("+ Ponto", enabled = hasNode) { state.addNodeAfterSelected() }
+                                            ToolButton("- Ponto", enabled = hasNode) { state.removeSelectedNode() }
+                                            ToolButton("Suavizar", enabled = hasNode) { state.smoothSelectedNode() }
+                                            ToolButton("Canto", enabled = hasNode) { state.cornerSelectedNode() }
+                                        }
+                                    }
+                                    if (tool == Tool.POLYGON || tool == Tool.STAR) ScrollRow {
+                                        ToolButton("-", enabled = sides > 3) { sides -= 1 }
+                                        ToolButton((if (tool == Tool.STAR) "Pontas: " else "Lados: ") + sides) {}
+                                        ToolButton("+", enabled = sides < 12) { sides += 1 }
+                                    }
+                                    if (shapes || tool == Tool.PENCIL || tool == Tool.ERASER || tool == Tool.EDIT) {
+                                        SliderRow("Esp.", width, 1f..40f, width.toInt().toString()) { width = it }
+                                    }
+                                    if (colored) {
+                                        SliderRow(
+                                            "Opac.", opacity, 0.05f..1f,
+                                            (opacity * 100).toInt().toString() + "%"
+                                        ) { opacity = it }
+                                    }
+                                    if (tool == Tool.PENCIL) ScrollRow {
+                                        listOf("Redondo", "Quadrado", "Pontilhado").forEachIndexed { i, label ->
+                                            ToolButton(label, selected = brush == i) { brush = i }
+                                        }
+                                    }
+                                    if (colored) {
+                                        ScrollRow {
+                                            ToolButton("Contorno", selected = colorTarget == ColorTarget.CONTORNO) {
+                                                colorTarget = ColorTarget.CONTORNO
+                                            }
+                                            ToolButton("Preench.", selected = colorTarget == ColorTarget.PREENCHIMENTO) {
+                                                colorTarget = ColorTarget.PREENCHIMENTO
+                                            }
+                                            ToolButton("+ Cor") { showColorPicker = true }
+                                        }
+                                        ScrollRow {
+                                            (recentColors + palette).forEach { color ->
+                                                Box(
+                                                    Modifier
+                                                        .size(30.dp)
+                                                        .clip(CircleShape)
+                                                        .background(color)
+                                                        .border(
+                                                            if (color == targetColor) 3.dp else 1.dp,
+                                                            if (color == targetColor) c.primary else c.outline,
+                                                            CircleShape
+                                                        )
+                                                        .clickable { setTargetColor(color, false) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (shapes) ScrollRow {
+                                        ToolButton(if (hasStroke) "Contorno: sim" else "Contorno: não") {
+                                            hasStroke = !hasStroke
+                                        }
+                                        ToolButton(
+                                            when (fillMode) {
+                                                FillMode.NONE -> "Preench.: nenhum"
+                                                FillMode.SOLID -> "Preench.: sólido"
+                                                FillMode.GRADIENT -> "Preench.: gradiente"
+                                            }
+                                        ) {
+                                            fillMode = FillMode.entries[(fillMode.ordinal + 1) % FillMode.entries.size]
+                                        }
+                                    }
+                                    if (tool == Tool.PICK || tool == Tool.MOVE) {
+                                        Text(
+                                            if (tool == Tool.PICK) "Toca no palco para captar uma cor."
+                                            else "Arrasta no palco para mover a camada.",
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.padding(12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         if (hint.isNotEmpty()) {
                             Text(
                                 hint,
                                 fontSize = 12.sp,
                                 color = c.onSurface,
                                 modifier = Modifier
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .align(Alignment.BottomCenter)
+                                    .padding(8.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(c.surface.copy(alpha = 0.92f))
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             )
-                        }
-                        if (state.mode == AppMode.DRAW) {
-                            when (tool) {
-                                Tool.PEN -> ScrollRow {
-                                    ToolButton("Concluir", enabled = state.penNodes.size >= 2) {
-                                        state.commitPen(false, style)
-                                    }
-                                    ToolButton("Fechar", enabled = state.penNodes.size >= 3) {
-                                        state.commitPen(true, style)
-                                    }
-                                    ToolButton("Cancelar", enabled = state.penNodes.isNotEmpty()) {
-                                        state.cancelPen()
-                                    }
-                                }
-                                Tool.EDIT -> ScrollRow {
-                                    val hasShape = state.selected >= 0
-                                    val hasNode = state.selectedNode >= 0
-                                    ToolButton("Aplicar estilo", enabled = hasShape) {
-                                        state.applyStyleToSelected(style)
-                                    }
-                                    ToolButton("Eliminar", enabled = hasShape) { state.deleteSelected() }
-                                    ToolButton("+ Ponto", enabled = hasNode) { state.addNodeAfterSelected() }
-                                    ToolButton("- Ponto", enabled = hasNode) { state.removeSelectedNode() }
-                                    ToolButton("Suavizar", enabled = hasNode) { state.smoothSelectedNode() }
-                                    ToolButton("Canto", enabled = hasNode) { state.cornerSelectedNode() }
-                                    ToolButton("Abrir/Fechar", enabled = hasShape) { state.toggleClosedSelected() }
-                                }
-                                Tool.POLYGON, Tool.STAR -> ScrollRow {
-                                    ToolButton("-", enabled = sides > 3) { sides -= 1 }
-                                    ToolButton((if (tool == Tool.STAR) "Pontas: " else "Lados: ") + sides) {}
-                                    ToolButton("+", enabled = sides < 12) { sides += 1 }
-                                }
-                                else -> {
-                                }
-                            }
                         }
                     }
                 }
 
                 // ---------- Painel ----------
                 if (panel != Panel.NONE) {
+                    HideTab(
+                        "⌄  Ocultar " + (tabs.firstOrNull { it.first == panel }?.second ?: "painel"),
+                        Modifier.align(Alignment.CenterHorizontally)
+                    ) { panel = Panel.NONE }
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 320.dp)
+                            .heightIn(max = 260.dp)
                             .background(c.surface)
                             .padding(vertical = 4.dp)
                     ) {
@@ -733,7 +833,11 @@ fun AnimStudioApp() {
                 }
 
                 // ---------- Barra de baixo ----------
-                Row(
+                HideTab(
+                    if (showBar) "⌄  Ocultar barra" else "⌃  Mostrar barra",
+                    Modifier.align(Alignment.CenterHorizontally)
+                ) { showBar = !showBar }
+                if (showBar) Row(
                     Modifier
                         .fillMaxWidth()
                         .background(c.surface)
@@ -917,37 +1021,77 @@ private fun IconButtonBox(icon: Ico, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Ferramentas em duas colunas, para estarem todas à vista. */
 @Composable
 private fun ToolRail(items: List<RailItem>, modifier: Modifier) {
     val c = MaterialTheme.colorScheme
     Column(
         modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(c.surface.copy(alpha = 0.94f))
-            .pointerInput(Unit) { detectTapGestures { } }
+            .width(56.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(c.surface)
             .verticalScroll(rememberScrollState())
-            .padding(4.dp),
+            .padding(3.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        items.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                pair.forEach { item ->
-                    Column(
-                        Modifier
-                            .width(50.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (item.selected) c.primary else c.surfaceVariant)
-                            .clickable(onClick = item.onClick)
-                            .padding(vertical = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        val ink = if (item.selected) c.onPrimary else c.onSurface
-                        Glyph(item.icon, ink)
-                        Text(item.label, fontSize = 9.sp, maxLines = 1, color = ink)
-                    }
-                }
+        items.forEach { item ->
+            val ink = if (item.selected) c.onPrimary else c.onSurface
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (item.selected) c.primary else c.surfaceVariant)
+                    .clickable(onClick = item.onClick)
+                    .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Glyph(item.icon, ink)
+                Text(item.label, fontSize = 9.sp, maxLines = 1, color = ink)
             }
+        }
+    }
+}
+
+@Composable
+private fun HideTab(text: String, modifier: Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.surface.copy(alpha = 0.92f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+    ) {
+        Text(text, fontSize = 12.sp, color = c.primary)
+    }
+}
+
+@Composable
+private fun Flyout(
+    title: String,
+    modifier: Modifier,
+    onClose: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val c = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.pointerInput(Unit) { detectTapGestures { } },
+        shape = RoundedCornerShape(16.dp),
+        color = c.surface,
+        shadowElevation = 8.dp
+    ) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(title, fontSize = 13.sp, color = c.primary, modifier = Modifier.weight(1f))
+                Text(
+                    "×",
+                    fontSize = 22.sp,
+                    modifier = Modifier.clickable(onClick = onClose).padding(horizontal = 8.dp)
+                )
+            }
+            content()
         }
     }
 }
