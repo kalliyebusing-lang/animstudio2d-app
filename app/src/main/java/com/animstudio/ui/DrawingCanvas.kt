@@ -444,7 +444,7 @@ internal fun DrawScope.drawAllLayers(state: DrawingState, measurer: TextMeasurer
     }
 }
 
-private fun DrawScope.drawLayerContent(state: DrawingState, l: Layer, measurer: TextMeasurer) {
+internal fun DrawScope.drawLayerContent(state: DrawingState, l: Layer, measurer: TextMeasurer) {
     when (l.type) {
         LayerType.VECTOR -> {
             state.deformedElements(l).forEach { e ->

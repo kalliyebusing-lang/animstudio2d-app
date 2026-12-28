@@ -5,6 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,8 +24,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ScrollRow(content: @Composable RowScope.() -> Unit) {
+    if (LocalAsList.current) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) { content() }
+        return
+    }
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxWidth()) {
         Row(
@@ -68,6 +80,18 @@ internal fun SliderRow(
     onFinished: () -> Unit = {},
     onChange: (Float) -> Unit
 ) {
+    if (LocalAsList.current) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            Text(label + ": " + display, fontSize = 12.sp)
+            Slider(
+                value = value,
+                onValueChange = onChange,
+                onValueChangeFinished = onFinished,
+                valueRange = range
+            )
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -101,8 +125,10 @@ internal fun ToolButton(
         selected -> c.onPrimary
         else -> c.onSurface
     }
+    val row = LocalAsList.current && text.length > 2
     Box(
         Modifier
+            .then(if (row) Modifier.fillMaxWidth() else Modifier)
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) c.primary else c.surfaceVariant)
             .clickable(enabled = enabled, onClick = onClick)

@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 internal enum class Ico {
     MENU, UNDO, REDO, EXPORT, PENCIL, ERASER, DROPPER, BUCKET, LINE, RECT, ELLIPSE, POLYGON, STAR,
     PEN, CURSOR, MOVE, BONE, BONE_ADD, POSE, GRID, BRUSH, POINTS, CHAIN, ONION, PLAY, PAUSE, FIT,
-    PALETTE, LAYERS, SLIDERS, FOLDER, TIMELINE
+    PALETTE, LAYERS, SLIDERS, FOLDER, TIMELINE, EYE, LOCK, PLUS, COPY, TRASH, TEXT, IMAGE, UP, DOWN, SAVE, STAGE, THEME
 }
 
 /** Ícones próprios, desenhados numa grelha de 24 unidades. */
@@ -55,6 +55,53 @@ internal fun Glyph(icon: Ico, tint: Color) {
         }
 
         when (icon) {
+            Ico.EYE -> {
+                shape(true, 3f, 12f, 7f, 7f, 12f, 6f, 17f, 7f, 21f, 12f, 17f, 17f, 12f, 18f, 7f, 17f)
+                dot(12f, 12f, 3f)
+            }
+            Ico.LOCK -> {
+                shape(true, 6f, 11f, 18f, 11f, 18f, 20f, 6f, 20f)
+                shape(false, 8f, 11f, 8f, 7f, 10f, 4f, 14f, 4f, 16f, 7f, 16f, 11f)
+            }
+            Ico.PLUS -> {
+                l(12f, 5f, 12f, 19f)
+                l(5f, 12f, 19f, 12f)
+            }
+            Ico.COPY -> {
+                shape(true, 9f, 9f, 20f, 9f, 20f, 20f, 9f, 20f)
+                shape(false, 15f, 5f, 4f, 5f, 4f, 16f)
+            }
+            Ico.TRASH -> {
+                l(4f, 7f, 20f, 7f)
+                shape(false, 6f, 7f, 7f, 20f, 17f, 20f, 18f, 7f)
+                shape(false, 9f, 7f, 9f, 4f, 15f, 4f, 15f, 7f)
+            }
+            Ico.TEXT -> {
+                l(5f, 5f, 19f, 5f)
+                l(12f, 5f, 12f, 20f)
+            }
+            Ico.IMAGE -> {
+                shape(true, 4f, 5f, 20f, 5f, 20f, 19f, 4f, 19f)
+                shape(false, 5f, 18f, 10f, 11f, 14f, 15f, 16f, 13f, 19f, 17f)
+                dot(16f, 9f, 1.5f)
+            }
+            Ico.UP -> shape(false, 6f, 15f, 12f, 8f, 18f, 15f)
+            Ico.DOWN -> shape(false, 6f, 9f, 12f, 16f, 18f, 9f)
+            Ico.SAVE -> {
+                shape(true, 4f, 4f, 16f, 4f, 20f, 8f, 20f, 20f, 4f, 20f)
+                shape(false, 8f, 20f, 8f, 13f, 16f, 13f, 16f, 20f)
+            }
+            Ico.STAGE -> {
+                shape(true, 3f, 6f, 21f, 6f, 21f, 18f, 3f, 18f)
+                l(8f, 21f, 16f, 21f)
+            }
+            Ico.THEME -> {
+                ring(12f, 12f, 5f)
+                l(12f, 2f, 12f, 4f)
+                l(12f, 20f, 12f, 22f)
+                l(2f, 12f, 4f, 12f)
+                l(20f, 12f, 22f, 12f)
+            }
             Ico.MENU -> {
                 l(4f, 7f, 20f, 7f)
                 l(4f, 12f, 20f, 12f)

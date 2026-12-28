@@ -253,6 +253,7 @@ internal fun TimelinePanel(state: DrawingState) {
             state.playing = false
             state.gotoFrame(it.roundToInt())
         }
+        FrameStrip(state)
         DopeSheet(state, rows, selection) { selection = it }
         ScrollRow {
             ToolButton(
