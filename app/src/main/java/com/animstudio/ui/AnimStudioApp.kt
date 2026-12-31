@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.border
@@ -115,12 +116,12 @@ private fun rigIcon(t: Tool): Ico = when (t) {
 }
 
 private val darkScheme = darkColorScheme(
-    primary = Color(0xFF1E6BFF), onPrimary = Color.White,
-    primaryContainer = Color(0xFF17335F), onPrimaryContainer = Color(0xFFE6EEFF),
-    background = Color(0xFF0A0F2A), onBackground = Color(0xFFE6EAF2),
-    surface = Color(0xFF151B45), onSurface = Color(0xFFE6EAF2),
-    surfaceVariant = Color(0xFF212A5C), onSurfaceVariant = Color(0xFFB8C1D6),
-    outline = Color(0xFF343F7A)
+    primary = Color(0xFFFF6B4A), onPrimary = Color(0xFF1A0E0A),
+    primaryContainer = Color(0xFF4A2A22), onPrimaryContainer = Color(0xFFFFDBD1),
+    background = Color(0xFF17181C), onBackground = Color(0xFFECEDF0),
+    surface = Color(0xFF23252B), onSurface = Color(0xFFECEDF0),
+    surfaceVariant = Color(0xFF2F323A), onSurfaceVariant = Color(0xFFAEB3BD),
+    outline = Color(0xFF454954)
 )
 
 private val lightScheme = lightColorScheme(primary = Color(0xFF1F66E5))
@@ -497,7 +498,7 @@ fun AnimStudioApp() {
                             Modifier.align(Alignment.TopCenter)
                         ) { showTop = !showTop }
                         Text(
-                            "v19 · " + state.projectName + (if (state.dirty) " *" else ""),
+                            "v20 · " + state.projectName + (if (state.dirty) " *" else ""),
                             fontSize = 9.sp,
                             maxLines = 1,
                             color = c.onSurfaceVariant,
@@ -1131,58 +1132,80 @@ fun AnimStudioApp() {
 @Composable
 private fun IconButtonBox(icon: Ico, enabled: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Box(
+    val ink = if (enabled) c.onSurface else c.onSurface.copy(alpha = 0.3f)
+    val label = when (icon) {
+        Ico.MENU -> "Projeto"
+        Ico.UNDO -> "Desfazer"
+        Ico.REDO -> "Refazer"
+        Ico.FIT -> "Ajustar"
+        Ico.EXPORT -> "Exportar"
+        else -> null
+    }
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    Column(
         Modifier
-            .size(36.dp)
-            .clip(CircleShape)
+            .widthIn(min = 40.dp)
+            .clip(RoundedCornerShape(8.dp))
             .background(c.surfaceVariant)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Glyph(icon, if (enabled) c.onSurface else c.onSurface.copy(alpha = 0.3f))
+        Glyph(icon, ink)
+        if (wide && label != null) Text(label, fontSize = 9.sp, maxLines = 1, color = ink)
     }
 }
 
-/** Ferramentas numa coluna à esquerda, com aba para ocultar. */
+private fun groupOf(icon: Ico): String = when (icon) {
+    Ico.PALETTE, Ico.PENCIL, Ico.ERASER, Ico.BUCKET, Ico.DROPPER -> "Pintar"
+    Ico.PEN, Ico.CURSOR, Ico.MOVE -> "Vetor"
+    Ico.LINE, Ico.RECT, Ico.ELLIPSE, Ico.POLYGON, Ico.STAR -> "Formas"
+    else -> "Rig"
+}
+
+/** Paleta ao estilo Moho: ferramentas por grupos; 3 colunas na horizontal, 2 na vertical. */
 @Composable
 private fun ToolRail(items: List<RailItem>, onHide: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    val config = LocalConfiguration.current
+    val cols = if (config.screenWidthDp > config.screenHeightDp) 3 else 2
     Column(
         Modifier
-            .width(58.dp)
+            .width((cols * 46 + 8).dp)
             .fillMaxHeight()
             .background(c.surface)
-            .padding(3.dp),
+            .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items.forEach { item ->
-                val ink = if (item.selected) c.onPrimary else c.onSurface
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (item.selected) c.primary else c.surfaceVariant)
-                        .clickable(onClick = item.onClick)
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Glyph(item.icon, ink)
-                    Text(item.label, fontSize = 9.sp, maxLines = 1, color = ink)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            items.groupBy { groupOf(it.icon) }.forEach { (group, list) ->
+                Text(group, fontSize = 10.sp, color = c.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 2.dp))
+                list.chunked(cols).forEach { line ->
+                    Row {
+                        line.forEach { item ->
+                            val ink = if (item.selected) c.onPrimary else c.onSurface
+                            Column(
+                                Modifier
+                                    .width(46.dp)
+                                    .padding(1.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (item.selected) c.primary else c.surfaceVariant)
+                                    .clickable(onClick = item.onClick)
+                                    .padding(vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Glyph(item.icon, ink)
+                                Text(item.label, fontSize = 8.sp, maxLines = 1, color = ink)
+                            }
+                        }
+                        repeat(cols - line.size) { Box(Modifier.width(46.dp)) }
+                    }
                 }
             }
         }
-        Text(
-            "‹",
-            fontSize = 22.sp,
-            color = c.primary,
-            modifier = Modifier.clickable(onClick = onHide).padding(horizontal = 16.dp, vertical = 4.dp)
-        )
+        Text("‹ Ocultar", fontSize = 11.sp, color = c.primary,
+            modifier = Modifier.clickable(onClick = onHide).padding(8.dp))
     }
 }
 
@@ -1205,14 +1228,16 @@ private fun Shortcut(icon: Ico, label: String, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Column(
         Modifier
-            .width(52.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .width(62.dp)
+            .padding(horizontal = 2.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(c.surfaceVariant)
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Glyph(icon, c.onSurface)
-        Text(label, fontSize = 8.sp, maxLines = 1, color = c.onSurface)
+        Text(label, fontSize = 9.sp, maxLines = 1, color = c.onSurface)
     }
 }
 
