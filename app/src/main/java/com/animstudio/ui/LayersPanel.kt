@@ -175,7 +175,7 @@ internal fun LayersPanel(
 }
 
 @Composable
-private fun LayerThumb(state: DrawingState, l: Layer) {
+internal fun LayerThumb(state: DrawingState, l: Layer) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val image = remember(l, state.settings) {

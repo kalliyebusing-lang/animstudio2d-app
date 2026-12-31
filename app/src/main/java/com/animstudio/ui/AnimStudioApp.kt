@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.animstudio.engine.DrawingState
+import com.animstudio.engine.LayerType
 import com.animstudio.engine.FillMode
 import com.animstudio.engine.ShapeStyle
 import com.animstudio.engine.Tool
@@ -463,7 +464,6 @@ fun AnimStudioApp() {
                         IconButtonBox(Ico.REDO, state.canRedo && state.recording == null) { state.redo() }
                         IconButtonBox(Ico.FIT, true) { view.reset() }
                         IconButtonBox(Ico.EXPORT, true) {
-                            switchMode(AppMode.ANIMATE)
                             state.playing = false
                             exportOpen = true
                         }
@@ -498,7 +498,7 @@ fun AnimStudioApp() {
                             Modifier.align(Alignment.TopCenter)
                         ) { showTop = !showTop }
                         Text(
-                            "v20 · " + state.projectName + (if (state.dirty) " *" else ""),
+                            "v21 · " + state.projectName + (if (state.dirty) " *" else ""),
                             fontSize = 9.sp,
                             maxLines = 1,
                             color = c.onSurfaceVariant,
@@ -852,61 +852,44 @@ fun AnimStudioApp() {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Pill {
-                        IconButtonBox(Ico.UNDO, state.canUndo && state.recording == null) { state.undo() }
-                        IconButtonBox(Ico.REDO, state.canRedo && state.recording == null) { state.redo() }
-                    }
-                    Column(
-                        Modifier
-                            .width(96.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .clickable {
-                                showProps = false
-                                layerAdding = false
-                                panel = if (panel == Panel.LAYERS) Panel.NONE else Panel.LAYERS
+                    state.displayList().asReversed().forEach { (l, _) ->
+                        val on = l.id == state.activeId
+                        val ink = if (l.visible) c.onSurface else c.onSurface.copy(alpha = 0.35f)
+                        Column(
+                            Modifier
+                                .width(66.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(c.surfaceVariant)
+                                .border(
+                                    if (on) 2.dp else 1.dp,
+                                    if (on) c.primary else c.outline,
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable {
+                                    showProps = false
+                                    layerAdding = false
+                                    if (on) {
+                                        panel = if (panel == Panel.LAYERS) Panel.NONE else Panel.LAYERS
+                                    } else {
+                                        state.setActive(l.id)
+                                    }
+                                }
+                                .padding(3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                if (l.type == LayerType.GROUP) Glyph(Ico.FOLDER, ink) else LayerThumb(state, l)
                             }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            state.active?.name ?: "Camada",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            color = Color(0xFF10163A)
-                        )
-                        Text(
-                            state.displayList().size.toString() + " camadas",
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            color = Color(0xFF6B7199)
-                        )
-                    }
-                    Column(
-                        Modifier
-                            .width(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .clickable {
-                                switchMode(AppMode.ANIMATE)
-                                showProps = false
-                                panel = Panel.TIMELINE
-                            }
-                            .padding(vertical = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(state.settings.fps.toString(), fontSize = 14.sp, color = Color(0xFF10163A))
-                        Text("FPS", fontSize = 9.sp, color = Color(0xFF6B7199))
+                            Text(l.name, fontSize = 9.sp, maxLines = 1, color = ink)
+                        }
                     }
                     Box(
                         Modifier
-                            .width(54.dp)
-                            .height(42.dp)
-                            .border(1.dp, c.outline, RoundedCornerShape(12.dp))
+                            .width(48.dp)
+                            .height(56.dp)
+                            .border(1.dp, c.outline, RoundedCornerShape(10.dp))
                             .clickable {
-                                showProps = false
-                                layerAdding = true
-                                panel = Panel.LAYERS
+                                if (!state.addLayer(LayerType.VECTOR)) notice = "Limite de camadas atingido."
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -927,24 +910,18 @@ fun AnimStudioApp() {
                         }
                     }
                     Pill {
-                        Shortcut(Ico.COPY, "Duplicar") {
-                            if (!state.duplicateActive()) notice = "Limite de camadas atingido."
-                        }
-                        when (state.mode) {
-                            AppMode.DRAW -> Shortcut(Ico.STAGE, "Palco") { showStage = true }
-                            AppMode.RIG -> Shortcut(Ico.POSE, "Poses") {
-                                showProps = false
-                                panel = if (panel == Panel.POSES) Panel.NONE else Panel.POSES
-                            }
-                            AppMode.ANIMATE -> {
+                        if (state.mode == AppMode.DRAW) {
+                            Shortcut(Ico.STAGE, "Palco") { showStage = true }
+                        } else {
+                            if (state.mode == AppMode.ANIMATE) {
                                 Shortcut(Ico.TIMELINE, "Timeline") {
                                     showProps = false
                                     panel = if (panel == Panel.TIMELINE) Panel.NONE else Panel.TIMELINE
                                 }
-                                Shortcut(Ico.POSE, "Poses") {
-                                    showProps = false
-                                    panel = if (panel == Panel.POSES) Panel.NONE else Panel.POSES
-                                }
+                            }
+                            Shortcut(Ico.POSE, "Poses") {
+                                showProps = false
+                                panel = if (panel == Panel.POSES) Panel.NONE else Panel.POSES
                             }
                         }
                     }
@@ -1037,8 +1014,8 @@ fun AnimStudioApp() {
                 )
             }
 
-            if (exportOpen && state.mode == AppMode.ANIMATE) {
-                ExportDialog(state) { exportOpen = false }
+            if (exportOpen) {
+                ExportDialog(state, still = state.mode == AppMode.DRAW) { exportOpen = false }
             }
 
             if (showColorPicker) {
