@@ -73,14 +73,14 @@ private fun renderFrame(
 }
 
 @Composable
-internal fun ExportDialog(state: DrawingState, onClose: () -> Unit) {
+internal fun ExportDialog(state: DrawingState, imageOnly: Boolean = false, onClose: () -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val main = remember { Handler(Looper.getMainLooper()) }
     val worker = remember { Executors.newSingleThreadExecutor() }
     val cancel = remember { AtomicBoolean(false) }
-    var format by remember { mutableStateOf(ExportFormat.MP4) }
+    var format by remember { mutableStateOf(if (imageOnly) ExportFormat.PNG else ExportFormat.MP4) }
     var percent by remember { mutableStateOf(100) }
     var outFps by remember { mutableStateOf(state.settings.fps) }
     var cycle by remember { mutableStateOf(false) }
@@ -225,7 +225,7 @@ internal fun ExportDialog(state: DrawingState, onClose: () -> Unit) {
                     LinearProgressIndicator(progress = { progress.toFloat() / total })
                 } else {
                     ScrollRow {
-                        ExportFormat.entries.forEach { f ->
+                        ExportFormat.entries.filter { !imageOnly || it == ExportFormat.PNG }.forEach { f ->
                             ToolButton(f.label, selected = format == f) { format = f }
                         }
                     }
