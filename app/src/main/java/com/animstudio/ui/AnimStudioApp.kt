@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.RowScope
@@ -417,15 +418,6 @@ fun AnimStudioApp() {
         )
     }
 
-    val tabs: List<Triple<Panel, String, Ico>> = when (state.mode) {
-        AppMode.DRAW -> emptyList()
-        AppMode.RIG -> listOf(Triple(Panel.POSES, "Poses", Ico.POSE))
-        AppMode.ANIMATE -> listOf(
-            Triple(Panel.TIMELINE, "Timeline", Ico.TIMELINE),
-            Triple(Panel.POSES, "Poses", Ico.POSE)
-        )
-    }
-
     MaterialTheme(colorScheme = if (dark) darkScheme else lightScheme) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val c = MaterialTheme.colorScheme
@@ -438,8 +430,8 @@ fun AnimStudioApp() {
                         Modifier
                             .fillMaxWidth()
                             .background(c.surface)
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButtonBox(Ico.MENU, true) {
@@ -454,24 +446,21 @@ fun AnimStudioApp() {
                             val on = state.mode == m
                             Column(
                                 Modifier
-                                    .weight(1f)
+                                    .width(78.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (on) c.primary else c.surfaceVariant)
                                     .clickable { switchMode(m) }
                                     .padding(vertical = 3.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Glyph(icon, if (on) c.onPrimary else c.onSurfaceVariant)
-                                Text(
-                                    label,
-                                    fontSize = 9.sp,
-                                    maxLines = 1,
-                                    color = if (on) c.onPrimary else c.onSurfaceVariant
-                                )
+                                Glyph(icon, if (on) c.onPrimary else c.onSurface)
+                                Text(label, fontSize = 10.sp, maxLines = 1, color = if (on) c.onPrimary else c.onSurface)
                             }
                         }
+                        Box(Modifier.weight(1f))
                         IconButtonBox(Ico.UNDO, state.canUndo && state.recording == null) { state.undo() }
                         IconButtonBox(Ico.REDO, state.canRedo && state.recording == null) { state.redo() }
+                        IconButtonBox(Ico.FIT, true) { view.reset() }
                         IconButtonBox(Ico.EXPORT, true) {
                             switchMode(AppMode.ANIMATE)
                             state.playing = false
@@ -482,6 +471,15 @@ fun AnimStudioApp() {
 
                 // ---------- Palco ----------
                 Row(Modifier.weight(1f).fillMaxWidth()) {
+                    if (showBar) {
+                        ToolRail(rail) {
+                            showBar = false
+                            showProps = false
+                            if (panel == Panel.COLOR) panel = Panel.NONE
+                        }
+                    } else {
+                        HideTab("›", Modifier.align(Alignment.CenterVertically)) { showBar = true }
+                    }
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         DrawingCanvas(
                             state = state,
@@ -498,26 +496,15 @@ fun AnimStudioApp() {
                             if (showTop) "⌃" else "⌄  Barra de cima",
                             Modifier.align(Alignment.TopCenter)
                         ) { showTop = !showTop }
-                        LayersButton(
-                            panel == Panel.LAYERS,
-                            Modifier.align(Alignment.CenterStart).padding(start = 4.dp)
-                        ) {
-                            showProps = false
-                            panel = if (panel == Panel.LAYERS) Panel.NONE else Panel.LAYERS
-                        }
                         Text(
-                            "v18 · " + state.projectName + (if (state.dirty) " *" else ""),
-                            fontSize = 10.sp,
+                            "v19 · " + state.projectName + (if (state.dirty) " *" else ""),
+                            fontSize = 9.sp,
                             maxLines = 1,
                             color = c.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp).width(104.dp)
+                            modifier = Modifier.align(Alignment.TopStart).padding(6.dp).width(120.dp)
                         )
-                        Column(
-                            Modifier.align(Alignment.TopEnd).padding(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            IconButtonBox(Ico.FIT, true) { view.reset() }
-                            if (state.mode == AppMode.ANIMATE) {
+                        if (state.mode == AppMode.ANIMATE) {
+                            Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
                                 IconButtonBox(if (state.playing) Ico.PAUSE else Ico.PLAY, true) {
                                     state.playing = !state.playing
                                 }
@@ -525,8 +512,8 @@ fun AnimStudioApp() {
                         }
 
                         val flyMod = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = 4.dp, top = 32.dp, bottom = 4.dp)
+                            .align(Alignment.TopStart)
+                            .padding(start = 4.dp, top = 4.dp, bottom = 4.dp)
                             .width(216.dp)
 
                         if (showBar && showProps && state.mode == AppMode.RIG) {
@@ -635,11 +622,22 @@ fun AnimStudioApp() {
 
                         // Submenus da barra de baixo, abertos ao lado
                         if (panel != Panel.NONE && panel != Panel.TIMELINE) {
-                            val item = tabs.firstOrNull { it.first == panel }
+                            val title = when (panel) {
+                                Panel.COLOR -> "Cor"
+                                Panel.LAYERS -> "Camadas"
+                                Panel.POSES -> "Poses"
+                                else -> "Projeto"
+                            }
                             val sideMod = Modifier
-                                .align(if (panel == Panel.LAYERS) Alignment.BottomStart else Alignment.BottomEnd)
-                                .padding(top = 32.dp, bottom = 4.dp, start = 4.dp, end = 4.dp)
-                                .width(204.dp)
+                                .align(
+                                    when (panel) {
+                                        Panel.LAYERS -> Alignment.BottomStart
+                                        Panel.POSES -> Alignment.BottomEnd
+                                        else -> Alignment.TopStart
+                                    }
+                                )
+                                .padding(4.dp)
+                                .width(216.dp)
                             val header: (@Composable RowScope.() -> Unit)? = when (panel) {
                                 Panel.COLOR -> {
                                     {
@@ -666,7 +664,7 @@ fun AnimStudioApp() {
                                 }
                                 else -> null
                             }
-                            SideMenu(item?.second ?: "Projeto", sideMod, { panel = Panel.NONE }, header) {
+                            SideMenu(title, sideMod, { panel = Panel.NONE }, header) {
                                 when (panel) {
                                     Panel.COLOR -> if (colorTab == 0) {
                                         ScrollRow {
@@ -821,15 +819,6 @@ fun AnimStudioApp() {
                             )
                         }
                     }
-                    if (showBar) {
-                        ToolRail(rail) {
-                            showBar = false
-                            showProps = false
-                            if (panel == Panel.COLOR) panel = Panel.NONE
-                        }
-                    } else {
-                        HideTab("‹", Modifier.align(Alignment.CenterVertically)) { showBar = true }
-                    }
                 }
 
                 // ---------- Timeline ----------
@@ -840,7 +829,7 @@ fun AnimStudioApp() {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 260.dp)
+                            .heightIn(max = 150.dp)
                             .background(c.surface)
                             .padding(vertical = 4.dp)
                     ) {
@@ -849,33 +838,115 @@ fun AnimStudioApp() {
                 }
 
                 // ---------- Barra de baixo ----------
-                if (tabs.isNotEmpty()) {
                 HideTab(
-                    if (showTabs) "⌄" else "⌃",
+                    if (showTabs) "⌄" else "⌃  Atalhos",
                     Modifier.align(Alignment.CenterHorizontally)
                 ) { showTabs = !showTabs }
                 if (showTabs) Row(
                     Modifier
                         .fillMaxWidth()
                         .background(c.surface)
-                        .padding(vertical = 6.dp)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    tabs.forEach { (p, label, icon) ->
-                        val on = panel == p
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .clickable {
-                                    panel = if (on) Panel.NONE else p
-                                    showProps = false
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Glyph(icon, if (on) c.primary else c.onSurfaceVariant)
-                            Text(label, fontSize = 11.sp, color = if (on) c.primary else c.onSurfaceVariant)
+                    Pill {
+                        IconButtonBox(Ico.UNDO, state.canUndo && state.recording == null) { state.undo() }
+                        IconButtonBox(Ico.REDO, state.canRedo && state.recording == null) { state.redo() }
+                    }
+                    Column(
+                        Modifier
+                            .width(96.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .clickable {
+                                showProps = false
+                                layerAdding = false
+                                panel = if (panel == Panel.LAYERS) Panel.NONE else Panel.LAYERS
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            state.active?.name ?: "Camada",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            color = Color(0xFF10163A)
+                        )
+                        Text(
+                            state.displayList().size.toString() + " camadas",
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            color = Color(0xFF6B7199)
+                        )
+                    }
+                    Column(
+                        Modifier
+                            .width(46.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .clickable {
+                                switchMode(AppMode.ANIMATE)
+                                showProps = false
+                                panel = Panel.TIMELINE
+                            }
+                            .padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(state.settings.fps.toString(), fontSize = 14.sp, color = Color(0xFF10163A))
+                        Text("FPS", fontSize = 9.sp, color = Color(0xFF6B7199))
+                    }
+                    Box(
+                        Modifier
+                            .width(54.dp)
+                            .height(42.dp)
+                            .border(1.dp, c.outline, RoundedCornerShape(12.dp))
+                            .clickable {
+                                showProps = false
+                                layerAdding = true
+                                panel = Panel.LAYERS
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Glyph(Ico.PLUS, c.onSurface)
+                    }
+                    Pill {
+                        Shortcut(Ico.IMAGE, "Imagem") {
+                            importAsReference = false
+                            picker.launch("image/*")
+                        }
+                        Shortcut(Ico.REFERENCE, "Referência") {
+                            importAsReference = true
+                            picker.launch("image/*")
+                        }
+                        Shortcut(Ico.TEXT, "Texto") {
+                            dialogText = ""
+                            dialogMode = 3
                         }
                     }
-                }
+                    Pill {
+                        Shortcut(Ico.COPY, "Duplicar") {
+                            if (!state.duplicateActive()) notice = "Limite de camadas atingido."
+                        }
+                        when (state.mode) {
+                            AppMode.DRAW -> Shortcut(Ico.STAGE, "Palco") { showStage = true }
+                            AppMode.RIG -> Shortcut(Ico.POSE, "Poses") {
+                                showProps = false
+                                panel = if (panel == Panel.POSES) Panel.NONE else Panel.POSES
+                            }
+                            AppMode.ANIMATE -> {
+                                Shortcut(Ico.TIMELINE, "Timeline") {
+                                    showProps = false
+                                    panel = if (panel == Panel.TIMELINE) Panel.NONE else Panel.TIMELINE
+                                }
+                                Shortcut(Ico.POSE, "Poses") {
+                                    showProps = false
+                                    panel = if (panel == Panel.POSES) Panel.NONE else Panel.POSES
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1072,7 +1143,7 @@ private fun IconButtonBox(icon: Ico, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Ferramentas numa coluna à direita, com aba para ocultar. */
+/** Ferramentas numa coluna à esquerda, com aba para ocultar. */
 @Composable
 private fun ToolRail(items: List<RailItem>, onHide: () -> Unit) {
     val c = MaterialTheme.colorScheme
@@ -1107,7 +1178,7 @@ private fun ToolRail(items: List<RailItem>, onHide: () -> Unit) {
             }
         }
         Text(
-            "›",
+            "‹",
             fontSize = 22.sp,
             color = c.primary,
             modifier = Modifier.clickable(onClick = onHide).padding(horizontal = 16.dp, vertical = 4.dp)
@@ -1116,20 +1187,32 @@ private fun ToolRail(items: List<RailItem>, onHide: () -> Unit) {
 }
 
 @Composable
-private fun LayersButton(selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Pill(content: @Composable RowScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
-    val ink = if (selected) c.onPrimary else c.onSurface
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.surfaceVariant)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
+}
+
+@Composable
+private fun Shortcut(icon: Ico, label: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
     Column(
-        modifier
-            .width(56.dp)
+        Modifier
+            .width(52.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) c.primary else c.surface)
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Glyph(Ico.LAYERS, ink)
-        Text("Camadas", fontSize = 9.sp, maxLines = 1, color = ink)
+        Glyph(icon, c.onSurface)
+        Text(label, fontSize = 8.sp, maxLines = 1, color = c.onSurface)
     }
 }
 

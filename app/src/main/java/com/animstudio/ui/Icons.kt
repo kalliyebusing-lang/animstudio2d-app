@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 internal enum class Ico {
     MENU, UNDO, REDO, EXPORT, PENCIL, ERASER, DROPPER, BUCKET, LINE, RECT, ELLIPSE, POLYGON, STAR,
     PEN, CURSOR, MOVE, BONE, BONE_ADD, POSE, GRID, BRUSH, POINTS, CHAIN, ONION, PLAY, PAUSE, FIT,
-    PALETTE, LAYERS, SLIDERS, FOLDER, TIMELINE, EYE, LOCK, PLUS, COPY, TRASH, TEXT, IMAGE, UP, DOWN, SAVE, STAGE, THEME
+    PALETTE, LAYERS, SLIDERS, FOLDER, TIMELINE, EYE, LOCK, PLUS, COPY, TRASH, TEXT, IMAGE, UP, DOWN, SAVE, STAGE, THEME, REFERENCE
 }
 
 /** Ícones próprios, desenhados numa grelha de 24 unidades. */
@@ -55,6 +55,10 @@ internal fun Glyph(icon: Ico, tint: Color) {
         }
 
         when (icon) {
+            Ico.REFERENCE -> {
+                shape(true, 8f, 4f, 16f, 4f, 15f, 10f, 18f, 14f, 6f, 14f, 9f, 10f)
+                l(12f, 14f, 12f, 21f)
+            }
             Ico.EYE -> {
                 shape(true, 3f, 12f, 7f, 7f, 12f, 6f, 17f, 7f, 21f, 12f, 17f, 17f, 12f, 18f, 7f, 17f)
                 dot(12f, 12f, 3f)
