@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.RowScope
@@ -154,7 +155,6 @@ fun AnimStudioApp() {
     var showColorPicker by remember { mutableStateOf(false) }
     var exportOpen by remember { mutableStateOf(false) }
     var showTop by remember { mutableStateOf(true) }
-    var showRail by remember { mutableStateOf(true) }
     var showBar by remember { mutableStateOf(true) }
     var showProps by remember { mutableStateOf(false) }
     var showHome by remember { mutableStateOf(true) }
@@ -440,85 +440,54 @@ fun AnimStudioApp() {
             Column(Modifier.fillMaxSize()) {
                 // ---------- Barra de cima ----------
                 if (showTop) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(c.surface)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButtonBox(Ico.MENU, true) {
-                        panel = if (panel == Panel.PROJECT) Panel.NONE else Panel.PROJECT
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("AnimStudio 2D v16", fontSize = 15.sp, color = c.onSurface)
-                        Text(
-                            state.projectName + (if (state.dirty) " *" else ""),
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            color = c.primary
-                        )
-                    }
-                    IconButtonBox(Ico.UNDO, state.canUndo && state.recording == null) { state.undo() }
-                    IconButtonBox(Ico.REDO, state.canRedo && state.recording == null) { state.redo() }
                     Row(
                         Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(c.primary)
-                            .clickable {
-                                switchMode(AppMode.ANIMATE)
-                                state.playing = false
-                                exportOpen = true
-                            }
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            .fillMaxWidth()
+                            .background(c.surface)
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Glyph(Ico.EXPORT, c.onPrimary)
-                        Text("Exportar", fontSize = 13.sp, color = c.onPrimary)
-                    }
-                }
-
-                // ---------- Modos ----------
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(c.surface)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(
-                        Triple(AppMode.DRAW, "Desenhar", Ico.PENCIL),
-                        Triple(AppMode.RIG, "Rig", Ico.BONE),
-                        Triple(AppMode.ANIMATE, "Animar", Ico.PLAY)
-                    ).forEach { (m, label, icon) ->
-                        val on = state.mode == m
-                        Row(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (on) c.primary else c.surfaceVariant)
-                                .clickable { switchMode(m) }
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Glyph(icon, if (on) c.onPrimary else c.onSurfaceVariant)
-                            Text(
-                                label,
-                                fontSize = 13.sp,
-                                color = if (on) c.onPrimary else c.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 6.dp)
-                            )
+                        IconButtonBox(Ico.MENU, true) {
+                            showProps = false
+                            panel = if (panel == Panel.PROJECT) Panel.NONE else Panel.PROJECT
+                        }
+                        listOf(
+                            Triple(AppMode.DRAW, "Desenhar", Ico.PENCIL),
+                            Triple(AppMode.RIG, "Rig", Ico.BONE),
+                            Triple(AppMode.ANIMATE, "Animar", Ico.PLAY)
+                        ).forEach { (m, label, icon) ->
+                            val on = state.mode == m
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (on) c.primary else c.surfaceVariant)
+                                    .clickable { switchMode(m) }
+                                    .padding(vertical = 3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Glyph(icon, if (on) c.onPrimary else c.onSurfaceVariant)
+                                Text(
+                                    label,
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    color = if (on) c.onPrimary else c.onSurfaceVariant
+                                )
+                            }
+                        }
+                        IconButtonBox(Ico.UNDO, state.canUndo && state.recording == null) { state.undo() }
+                        IconButtonBox(Ico.REDO, state.canRedo && state.recording == null) { state.redo() }
+                        IconButtonBox(Ico.EXPORT, true) {
+                            switchMode(AppMode.ANIMATE)
+                            state.playing = false
+                            exportOpen = true
                         }
                     }
                 }
 
-                }
                 // ---------- Palco ----------
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    if (showRail) ToolRail(rail, Modifier.fillMaxHeight().padding(3.dp))
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         DrawingCanvas(
                             state = state,
@@ -532,13 +501,16 @@ fun AnimStudioApp() {
                             modifier = Modifier.fillMaxSize()
                         )
                         HideTab(
-                            if (showTop) "⌃ topo" else "⌄ topo",
+                            if (showTop) "⌃" else "⌄  Barra de cima",
                             Modifier.align(Alignment.TopCenter)
                         ) { showTop = !showTop }
-                        HideTab(
-                            if (showRail) "‹" else "›",
-                            Modifier.align(Alignment.BottomStart)
-                        ) { showRail = !showRail }
+                        Text(
+                            "v17 · " + state.projectName + (if (state.dirty) " *" else ""),
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            color = c.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp).width(104.dp)
+                        )
                         Column(
                             Modifier.align(Alignment.TopEnd).padding(6.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -552,11 +524,11 @@ fun AnimStudioApp() {
                         }
 
                         val flyMod = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = 2.dp, top = 30.dp, bottom = 34.dp)
+                            .align(Alignment.BottomStart)
+                            .padding(start = 4.dp, top = 32.dp, bottom = 4.dp)
                             .width(216.dp)
 
-                        if (showRail && showProps && state.mode == AppMode.RIG) {
+                        if (showBar && showProps && state.mode == AppMode.RIG) {
                             SideMenu("Rig", flyMod, { showProps = false }) {
                                 RigPanel(state) { t ->
                                     tool = t
@@ -565,7 +537,7 @@ fun AnimStudioApp() {
                             }
                         }
 
-                        if (showRail && showProps && state.mode == AppMode.DRAW) {
+                        if (showBar && showProps && state.mode == AppMode.DRAW) {
                             val name = drawTools.firstOrNull { it.first == tool }?.second ?: "Ferramenta"
                             val shapes = tool == Tool.LINE || tool == Tool.RECT || tool == Tool.ELLIPSE ||
                                 tool == Tool.POLYGON || tool == Tool.STAR || tool == Tool.PEN
@@ -664,8 +636,8 @@ fun AnimStudioApp() {
                         if (panel != Panel.NONE && panel != Panel.TIMELINE) {
                             val item = tabs.firstOrNull { it.first == panel }
                             val sideMod = Modifier
-                                .align(if (panel == Panel.LAYERS) Alignment.TopStart else Alignment.TopEnd)
-                                .padding(top = 30.dp, bottom = 4.dp, start = 2.dp, end = 2.dp)
+                                .align(if (panel == Panel.LAYERS) Alignment.BottomStart else Alignment.BottomEnd)
+                                .padding(top = 32.dp, bottom = 4.dp, start = 4.dp, end = 4.dp)
                                 .width(204.dp)
                             val header: (@Composable RowScope.() -> Unit)? = when (panel) {
                                 Panel.COLOR -> {
@@ -867,10 +839,15 @@ fun AnimStudioApp() {
                 }
 
                 // ---------- Barra de baixo ----------
-                HideTab(
-                    if (showBar) "⌄  Ocultar barra" else "⌃  Mostrar barra",
-                    Modifier.align(Alignment.CenterHorizontally)
-                ) { showBar = !showBar }
+                if (showBar) {
+                    ToolDock(rail) {
+                        showBar = false
+                        showProps = false
+                        panel = Panel.NONE
+                    }
+                } else {
+                    HideTab("⌃  Ferramentas", Modifier.align(Alignment.CenterHorizontally)) { showBar = true }
+                }
                 if (showBar) Row(
                     Modifier
                         .fillMaxWidth()
@@ -1078,7 +1055,7 @@ private fun IconButtonBox(icon: Ico, enabled: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Box(
         Modifier
-            .size(40.dp)
+            .size(36.dp)
             .clip(CircleShape)
             .background(c.surfaceVariant)
             .clickable(enabled = enabled, onClick = onClick),
@@ -1088,33 +1065,45 @@ private fun IconButtonBox(icon: Ico, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** Ferramentas numa fila em baixo, com aba para ocultar. */
 @Composable
-private fun ToolRail(items: List<RailItem>, modifier: Modifier) {
+private fun ToolDock(items: List<RailItem>, onHide: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Column(
-        modifier
-            .width(56.dp)
-            .clip(RoundedCornerShape(14.dp))
+    Row(
+        Modifier
+            .fillMaxWidth()
             .background(c.surface)
-            .verticalScroll(rememberScrollState())
-            .padding(3.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        items.forEach { item ->
-            val ink = if (item.selected) c.onPrimary else c.onSurface
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (item.selected) c.primary else c.surfaceVariant)
-                    .clickable(onClick = item.onClick)
-                    .padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Glyph(item.icon, ink)
-                Text(item.label, fontSize = 9.sp, maxLines = 1, color = ink)
+        Row(
+            Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            items.forEach { item ->
+                val ink = if (item.selected) c.onPrimary else c.onSurface
+                Column(
+                    Modifier
+                        .width(52.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (item.selected) c.primary else c.surfaceVariant)
+                        .clickable(onClick = item.onClick)
+                        .padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Glyph(item.icon, ink)
+                    Text(item.label, fontSize = 9.sp, maxLines = 1, color = ink)
+                }
             }
         }
+        Text(
+            "⌄",
+            fontSize = 20.sp,
+            color = c.primary,
+            modifier = Modifier.clickable(onClick = onHide).padding(horizontal = 10.dp, vertical = 8.dp)
+        )
     }
 }
 
