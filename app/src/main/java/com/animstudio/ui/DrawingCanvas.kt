@@ -98,7 +98,7 @@ fun DrawingCanvas(
 
     Box(
         modifier = modifier
-            .background(Color(0xFF0A0F2A))
+            .background(Color(0xFF8A8A8A))
             .clipToBounds()
             .onSizeChanged { view.viewport = Size(it.width.toFloat(), it.height.toFloat()) }
             .pointerInput(Unit) {
@@ -444,7 +444,7 @@ internal fun DrawScope.drawAllLayers(state: DrawingState, measurer: TextMeasurer
     }
 }
 
-internal fun DrawScope.drawLayerContent(state: DrawingState, l: Layer, measurer: TextMeasurer) {
+private fun DrawScope.drawLayerContent(state: DrawingState, l: Layer, measurer: TextMeasurer) {
     when (l.type) {
         LayerType.VECTOR -> {
             state.deformedElements(l).forEach { e ->
