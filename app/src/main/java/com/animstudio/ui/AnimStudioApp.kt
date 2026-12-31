@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.RowScope
@@ -156,6 +155,7 @@ fun AnimStudioApp() {
     var exportOpen by remember { mutableStateOf(false) }
     var showTop by remember { mutableStateOf(true) }
     var showBar by remember { mutableStateOf(true) }
+    var showTabs by remember { mutableStateOf(true) }
     var showProps by remember { mutableStateOf(false) }
     var showHome by remember { mutableStateOf(true) }
     var swatchTick by remember { mutableIntStateOf(0) }
@@ -401,7 +401,12 @@ fun AnimStudioApp() {
     }
 
     val rail: List<RailItem> = when (state.mode) {
-        AppMode.DRAW -> drawTools.map { (t, label, icon) -> RailItem(label, icon, tool == t) { selectTool(t) } }
+        AppMode.DRAW -> listOf(
+            RailItem("Cor", Ico.PALETTE, panel == Panel.COLOR) {
+                showProps = false
+                panel = if (panel == Panel.COLOR) Panel.NONE else Panel.COLOR
+            }
+        ) + drawTools.map { (t, label, icon) -> RailItem(label, icon, tool == t) { selectTool(t) } }
         AppMode.RIG -> rigToolList.map { (t, label) ->
             val short = label.replace(" osso", "").replace(" mole", "")
             RailItem(short, rigIcon(t), tool == t) { selectRigTool(t) }
@@ -413,22 +418,11 @@ fun AnimStudioApp() {
     }
 
     val tabs: List<Triple<Panel, String, Ico>> = when (state.mode) {
-        AppMode.DRAW -> listOf(
-            Triple(Panel.COLOR, "Cor", Ico.PALETTE),
-            Triple(Panel.LAYERS, "Camadas", Ico.LAYERS),
-            Triple(Panel.PROJECT, "Projeto", Ico.FOLDER)
-        )
-        AppMode.RIG -> listOf(
-            
-            Triple(Panel.LAYERS, "Camadas", Ico.LAYERS),
-            Triple(Panel.POSES, "Poses", Ico.POSE),
-            Triple(Panel.PROJECT, "Projeto", Ico.FOLDER)
-        )
+        AppMode.DRAW -> emptyList()
+        AppMode.RIG -> listOf(Triple(Panel.POSES, "Poses", Ico.POSE))
         AppMode.ANIMATE -> listOf(
             Triple(Panel.TIMELINE, "Timeline", Ico.TIMELINE),
-            Triple(Panel.LAYERS, "Camadas", Ico.LAYERS),
-            Triple(Panel.POSES, "Poses", Ico.POSE),
-            Triple(Panel.PROJECT, "Projeto", Ico.FOLDER)
+            Triple(Panel.POSES, "Poses", Ico.POSE)
         )
     }
 
@@ -504,8 +498,15 @@ fun AnimStudioApp() {
                             if (showTop) "⌃" else "⌄  Barra de cima",
                             Modifier.align(Alignment.TopCenter)
                         ) { showTop = !showTop }
+                        LayersButton(
+                            panel == Panel.LAYERS,
+                            Modifier.align(Alignment.CenterStart).padding(start = 4.dp)
+                        ) {
+                            showProps = false
+                            panel = if (panel == Panel.LAYERS) Panel.NONE else Panel.LAYERS
+                        }
                         Text(
-                            "v17 · " + state.projectName + (if (state.dirty) " *" else ""),
+                            "v18 · " + state.projectName + (if (state.dirty) " *" else ""),
                             fontSize = 10.sp,
                             maxLines = 1,
                             color = c.onSurfaceVariant,
@@ -524,8 +525,8 @@ fun AnimStudioApp() {
                         }
 
                         val flyMod = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 4.dp, top = 32.dp, bottom = 4.dp)
+                            .align(Alignment.TopEnd)
+                            .padding(end = 4.dp, top = 32.dp, bottom = 4.dp)
                             .width(216.dp)
 
                         if (showBar && showProps && state.mode == AppMode.RIG) {
@@ -820,6 +821,15 @@ fun AnimStudioApp() {
                             )
                         }
                     }
+                    if (showBar) {
+                        ToolRail(rail) {
+                            showBar = false
+                            showProps = false
+                            if (panel == Panel.COLOR) panel = Panel.NONE
+                        }
+                    } else {
+                        HideTab("‹", Modifier.align(Alignment.CenterVertically)) { showBar = true }
+                    }
                 }
 
                 // ---------- Timeline ----------
@@ -839,16 +849,12 @@ fun AnimStudioApp() {
                 }
 
                 // ---------- Barra de baixo ----------
-                if (showBar) {
-                    ToolDock(rail) {
-                        showBar = false
-                        showProps = false
-                        panel = Panel.NONE
-                    }
-                } else {
-                    HideTab("⌃  Ferramentas", Modifier.align(Alignment.CenterHorizontally)) { showBar = true }
-                }
-                if (showBar) Row(
+                if (tabs.isNotEmpty()) {
+                HideTab(
+                    if (showTabs) "⌄" else "⌃",
+                    Modifier.align(Alignment.CenterHorizontally)
+                ) { showTabs = !showTabs }
+                if (showTabs) Row(
                     Modifier
                         .fillMaxWidth()
                         .background(c.surface)
@@ -869,6 +875,7 @@ fun AnimStudioApp() {
                             Text(label, fontSize = 11.sp, color = if (on) c.primary else c.onSurfaceVariant)
                         }
                     }
+                }
                 }
             }
 
@@ -1065,32 +1072,33 @@ private fun IconButtonBox(icon: Ico, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Ferramentas numa fila em baixo, com aba para ocultar. */
+/** Ferramentas numa coluna à direita, com aba para ocultar. */
 @Composable
-private fun ToolDock(items: List<RailItem>, onHide: () -> Unit) {
+private fun ToolRail(items: List<RailItem>, onHide: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Row(
+    Column(
         Modifier
-            .fillMaxWidth()
+            .width(58.dp)
+            .fillMaxHeight()
             .background(c.surface)
-            .padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
+        Column(
             Modifier
                 .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items.forEach { item ->
                 val ink = if (item.selected) c.onPrimary else c.onSurface
                 Column(
                     Modifier
-                        .width(52.dp)
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (item.selected) c.primary else c.surfaceVariant)
                         .clickable(onClick = item.onClick)
-                        .padding(vertical = 7.dp),
+                        .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Glyph(item.icon, ink)
@@ -1099,11 +1107,29 @@ private fun ToolDock(items: List<RailItem>, onHide: () -> Unit) {
             }
         }
         Text(
-            "⌄",
-            fontSize = 20.sp,
+            "›",
+            fontSize = 22.sp,
             color = c.primary,
-            modifier = Modifier.clickable(onClick = onHide).padding(horizontal = 10.dp, vertical = 8.dp)
+            modifier = Modifier.clickable(onClick = onHide).padding(horizontal = 16.dp, vertical = 4.dp)
         )
+    }
+}
+
+@Composable
+private fun LayersButton(selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val ink = if (selected) c.onPrimary else c.onSurface
+    Column(
+        modifier
+            .width(56.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) c.primary else c.surface)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Glyph(Ico.LAYERS, ink)
+        Text("Camadas", fontSize = 9.sp, maxLines = 1, color = ink)
     }
 }
 
