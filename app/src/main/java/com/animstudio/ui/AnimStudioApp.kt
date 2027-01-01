@@ -397,6 +397,50 @@ fun AnimStudioApp() {
                     },
                     onNotice = { notice = it }
                 )
+            } else if (state.mode == AppMode.RIG) {
+                RigScreen(
+                    state = state,
+                    view = view,
+                    tool = tool,
+                    style = style,
+                    brushWidth = width,
+                    sides = sides,
+                    notice = notice,
+                    projectActions = projectActions,
+                    dark = dark,
+                    onTheme = { dark = !dark },
+                    onMode = { switchMode(it) },
+                    onRigTool = { t ->
+                        tool = t
+                        state.posedView = (t == Tool.BONE_POSE)
+                        state.rigPending = PendingAction.NONE
+                        state.rigNotice = ""
+                        notice = ""
+                    },
+                    onPanelTool = { t ->
+                        tool = t
+                        state.posedView = (t == Tool.BONE_POSE)
+                    },
+                    onColor = { c -> setTargetColor(c, true) },
+                    onExportImage = { exportOpen = true },
+                    onImport = { asRef ->
+                        importAsReference = asRef
+                        picker.launch("image/*")
+                    },
+                    onRename = {
+                        dialogText = state.active?.name ?: ""
+                        dialogMode = 1
+                    },
+                    onEditText = {
+                        dialogText = state.active?.text ?: ""
+                        dialogMode = 2
+                    },
+                    onNewText = {
+                        dialogText = ""
+                        dialogMode = 3
+                    },
+                    onNotice = { notice = it }
+                )
             } else {
                 Column(Modifier.fillMaxSize()) {
                     Text(
@@ -405,19 +449,6 @@ fun AnimStudioApp() {
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                     )
                     ModeBar(state.mode) { m -> switchMode(m) }
-                    if (state.mode == AppMode.RIG) {
-                        ScrollRow {
-                            rigToolList.forEach { (t, label) ->
-                                ToolButton(label, selected = tool == t) {
-                                    tool = t
-                                    state.posedView = (t == Tool.BONE_POSE)
-                                    state.rigPending = PendingAction.NONE
-                                    state.rigNotice = ""
-                                    notice = ""
-                                }
-                            }
-                        }
-                    }
                     ScrollRow {
                         ToolButton("Desfazer", enabled = state.canUndo && state.recording == null) { state.undo() }
                         ToolButton("Refazer", enabled = state.canRedo && state.recording == null) { state.redo() }
@@ -425,11 +456,9 @@ fun AnimStudioApp() {
                         ToolButton(if (projectOpen) "Ocultar projeto" else "Projeto") { projectOpen = !projectOpen }
                         ToolButton(if (layersOpen) "Ocultar camadas" else "Camadas") { layersOpen = !layersOpen }
                         ToolButton(if (posesOpen) "Ocultar poses" else "Poses") { posesOpen = !posesOpen }
-                        if (state.mode == AppMode.ANIMATE) {
-                            ToolButton("Exportar imagem/vídeo") {
-                                state.playing = false
-                                exportOpen = true
-                            }
+                        ToolButton("Exportar imagem/vídeo") {
+                            state.playing = false
+                            exportOpen = true
                         }
                         ToolButton(if (dark) "Tema claro" else "Tema escuro") { dark = !dark }
                     }
@@ -485,21 +514,15 @@ fun AnimStudioApp() {
                         PosePanel(state)
                     }
 
-                    if (state.mode == AppMode.ANIMATE && !posesOpen) {
+                    if (!posesOpen) {
                         TimelinePanel(state)
                     }
 
-                    if (state.mode == AppMode.RIG && !posesOpen) {
-                        RigPanel(state) { t ->
-                            tool = t
-                            state.posedView = (t == Tool.BONE_POSE)
-                        }
-                    }
                 }
             }
 
             if (exportOpen) {
-                ExportDialog(state, imageOnly = state.mode == AppMode.DRAW) { exportOpen = false }
+                ExportDialog(state, imageOnly = state.mode != AppMode.ANIMATE) { exportOpen = false }
             }
 
             if (dialogMode != 0) {

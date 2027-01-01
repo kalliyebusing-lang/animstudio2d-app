@@ -41,7 +41,7 @@ import com.animstudio.rig.reparentBone
 import com.animstudio.rig.resetPose
 import com.animstudio.rig.unbindActiveLayer
 
-private enum class RigTab { OSSO, POSE, IK, LIMITES, CADEIA, PONTOS, SMART, MALHA, CAMADAS }
+internal enum class RigTab { OSSO, POSE, IK, LIMITES, CADEIA, PONTOS, SMART, MALHA, CAMADAS }
 
 internal val rigToolList = listOf(
     Tool.BONE_CREATE to "Criar osso",
@@ -77,56 +77,32 @@ private fun ModeButton(text: String, selected: Boolean, modifier: Modifier, onCl
     }
 }
 
-private fun tabLabel(t: RigTab): String = when (t) {
+internal fun rigTabLabel(t: RigTab): String = when (t) {
     RigTab.OSSO -> "Osso"
     RigTab.POSE -> "Pose"
-    RigTab.IK -> "IK, pin e alvo"
+    RigTab.IK -> "IK e Alvo"
     RigTab.LIMITES -> "Limites"
     RigTab.CADEIA -> "Cadeia mole"
     RigTab.PONTOS -> "Pontos"
-    RigTab.SMART -> "Smart Bones"
+    RigTab.SMART -> "Smart"
     RigTab.MALHA -> "Malha"
     RigTab.CAMADAS -> "Camadas"
 }
 
 @Composable
-internal fun RigPanel(state: DrawingState, onTool: (Tool) -> Unit = {}) {
-    var tab by remember { mutableStateOf(RigTab.OSSO) }
+internal fun RigPanel(
+    state: DrawingState,
+    tab: RigTab,
+    onTool: (Tool) -> Unit,
+    layers: @Composable () -> Unit
+) {
     var chainLen by remember { mutableIntStateOf(2) }
     var renameOpen by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
 
     val sel = state.bones.firstOrNull { it.id == state.selectedBone }
     val chain = if (sel != null) state.ikChains.firstOrNull { it.tipId == sel.id } else null
-    val parentName = if (sel != null) state.bones.firstOrNull { it.id == sel.parentId }?.name else null
-
-    val info = when {
-        state.recording != null ->
-            "A gravar a ação " + (state.recording?.name ?: "") +
-                ". Usa Pose, camadas e vértices; depois toca em Guardar ação (separador Smart Bones)."
-        state.rigPending == PendingAction.REPARENT -> "Toca no osso que será o novo pai."
-        state.rigPending == PendingAction.AIM -> "Toca no osso para onde este osso vai olhar."
-        state.rigPending == PendingAction.DRIVER -> "Toca no osso que vai comandar este."
-        sel == null -> "Toca num osso para o selecionar. Com Criar osso, arrasta no palco para desenhar um."
-        else -> "Osso: " + sel.name +
-            (if (parentName != null) " (filho de " + parentName + ")" else " (raiz)") +
-            (if (chain != null) (if (chain.pinned) " · Pin" else " · IK") else "")
-    }
-
     Column(Modifier.fillMaxWidth()) {
-        Text(info, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
-        if (state.rigNotice.isNotEmpty()) {
-            Text(state.rigNotice, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
-        }
-        ScrollRow {
-            RigTab.entries.forEach { t ->
-                ToolButton(tabLabel(t), selected = tab == t) { tab = t }
-            }
-            if (state.rigPending != PendingAction.NONE) {
-                ToolButton("Cancelar") { state.rigPending = PendingAction.NONE }
-            }
-        }
-
         if (tab == RigTab.MALHA) {
             MeshTab(state)
         }
@@ -143,11 +119,44 @@ internal fun RigPanel(state: DrawingState, onTool: (Tool) -> Unit = {}) {
             PointsTab(state, onTool)
         }
 
-        if (sel != null && tab != RigTab.MALHA && tab != RigTab.SMART && tab != RigTab.PONTOS && tab != RigTab.CADEIA) {
+        if (tab == RigTab.CAMADAS) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                val layer = state.active
+                val boundName = if (layer != null) {
+                    state.bones.firstOrNull { it.id == layer.boundBoneId }?.name
+                } else {
+                    null
+                }
+                Text(
+                    "Camada ativa: " + (layer?.name ?: "-") +
+                        (if (boundName != null) " → ligada a " + boundName else " (sem osso)"),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                ScrollRow {
+                    ToolButton("Ligar camada ao osso", enabled = sel != null) {
+                        if (sel != null) state.rigNotice = state.bindActiveLayer(sel.id) ?: ""
+                    }
+                    ToolButton("Desligar", enabled = layer != null && layer.boundBoneId != NO_BONE) {
+                        state.unbindActiveLayer()
+                    }
+                }
+                layers()
+            }
+        }
+
+        val boneTab = tab == RigTab.OSSO || tab == RigTab.POSE || tab == RigTab.IK || tab == RigTab.LIMITES
+        if (boneTab && sel == null) {
+            Text(
+                "Toca num osso para o selecionar. Com Criar osso, arrasta no palco para desenhar um.",
+                fontSize = 12.sp,
+                modifier = Modifier.padding(8.dp)
+            )
+        }
+        if (boneTab && sel != null) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 200.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 when (tab) {
@@ -171,12 +180,6 @@ internal fun RigPanel(state: DrawingState, onTool: (Tool) -> Unit = {}) {
                             ToolButton("Renomear") {
                                 renameText = sel.name
                                 renameOpen = true
-                            }
-                            ToolButton(if (sel.visible) "Ocultar" else "Mostrar") {
-                                state.updateBone(sel.id) { it.copy(visible = !it.visible) }
-                            }
-                            ToolButton(if (sel.locked) "Desbloquear" else "Bloquear") {
-                                state.updateBone(sel.id) { it.copy(locked = !it.locked) }
                             }
                             ToolButton(if (sel.control) "Controlo: sim" else "Controlo: não") {
                                 state.updateBone(sel.id) { it.copy(control = !it.control) }
@@ -345,32 +348,6 @@ internal fun RigPanel(state: DrawingState, onTool: (Tool) -> Unit = {}) {
                     RigTab.MALHA -> {
                     }
                     RigTab.CAMADAS -> {
-                        val layer = state.active
-                        val boundName = if (layer != null) {
-                            state.bones.firstOrNull { it.id == layer.boundBoneId }?.name
-                        } else {
-                            null
-                        }
-                        Text(
-                            "Camada ativa: " + (layer?.name ?: "-") +
-                                (if (boundName != null) " → ligada a " + boundName else " (sem osso)"),
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        )
-                        ScrollRow {
-                            ToolButton("Ligar camada ao osso") {
-                                state.rigNotice = state.bindActiveLayer(sel.id) ?: ""
-                            }
-                            ToolButton("Desligar", enabled = layer != null && layer.boundBoneId != NO_BONE) {
-                                state.unbindActiveLayer()
-                            }
-                        }
-                        Text(
-                            "Escolhe a camada na lista de Camadas. Ligação de camada inteira (Layer Binding). " +
-                                "Region e Flexi-Binding chegam com a malha.",
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        )
                     }
                 }
             }

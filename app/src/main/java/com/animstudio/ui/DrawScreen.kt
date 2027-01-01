@@ -146,40 +146,17 @@ internal fun DrawScreen(
     }
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        // Barra superior
-        Row(
-            Modifier.fillMaxWidth().height(36.dp).background(colors.surface).padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            IconKey(Ico.MENU, selected = popup == Popup.MENU) {
-                popup = if (popup == Popup.MENU) Popup.NONE else Popup.MENU
+        StudioTopBar(
+            state = state,
+            mode = AppMode.DRAW,
+            menuOpen = popup == Popup.MENU,
+            onMenu = { popup = if (popup == Popup.MENU) Popup.NONE else Popup.MENU },
+            onMode = onMode,
+            onExport = {
+                popup = Popup.NONE
+                onExportImage()
             }
-            Row(Modifier.clip(RoundedCornerShape(6.dp)).background(colors.surfaceContainer).padding(2.dp)) {
-                Chip("Desenhar", selected = true, plain = true) {}
-                Chip("Rig", plain = true) { onMode(AppMode.RIG) }
-                Chip("Animar", plain = true) { onMode(AppMode.ANIMATE) }
-            }
-            Text(
-                state.projectName + (if (state.dirty) " *" else ""),
-                fontSize = 11.sp,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
-            )
-            IconKey(Ico.UNDO, enabled = state.canUndo) { state.undo() }
-            IconKey(Ico.REDO, enabled = state.canRedo) { state.redo() }
-            Row(
-                Modifier.height(28.dp).clip(RoundedCornerShape(6.dp)).background(colors.primary)
-                    .clickable { popup = Popup.NONE; onExportImage() }.padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Glyph(Ico.EXPORT, colors.onPrimary)
-                Text("Exportar", fontSize = 12.sp, color = colors.onPrimary)
-            }
-        }
+        )
 
         Row(Modifier.fillMaxWidth().weight(1f)) {
             // Barra de ferramentas
@@ -674,7 +651,51 @@ private fun LayerDock(
 // ---------- Peças ----------
 
 @Composable
-private fun Submenu(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun StudioTopBar(
+    state: DrawingState,
+    mode: AppMode,
+    menuOpen: Boolean,
+    onMenu: () -> Unit,
+    onMode: (AppMode) -> Unit,
+    onExport: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val free = state.recording == null
+    Row(
+        Modifier.fillMaxWidth().height(36.dp).background(colors.surface).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        IconKey(Ico.MENU, selected = menuOpen) { onMenu() }
+        Row(Modifier.clip(RoundedCornerShape(6.dp)).background(colors.surfaceContainer).padding(2.dp)) {
+            Chip("Desenhar", selected = mode == AppMode.DRAW, plain = true) { onMode(AppMode.DRAW) }
+            Chip("Rig", selected = mode == AppMode.RIG, plain = true) { onMode(AppMode.RIG) }
+            Chip("Animar", selected = mode == AppMode.ANIMATE, plain = true) { onMode(AppMode.ANIMATE) }
+        }
+        Text(
+            state.projectName + (if (state.dirty) " *" else ""),
+            fontSize = 11.sp,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+        )
+        IconKey(Ico.UNDO, enabled = state.canUndo && free) { state.undo() }
+        IconKey(Ico.REDO, enabled = state.canRedo && free) { state.redo() }
+        Row(
+            Modifier.height(28.dp).clip(RoundedCornerShape(6.dp)).background(colors.primary)
+                .clickable { onExport() }.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Glyph(Ico.EXPORT, colors.onPrimary)
+            Text("Exportar", fontSize = 12.sp, color = colors.onPrimary)
+        }
+    }
+}
+
+@Composable
+internal fun Submenu(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     // O Surface impede que os toques passem para o palco.
     Surface(
@@ -703,7 +724,7 @@ private fun Submenu(title: String, onClose: () -> Unit, content: @Composable () 
 }
 
 @Composable
-private fun Chip(
+internal fun Chip(
     text: String,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
@@ -733,7 +754,7 @@ private fun Chip(
 
 /** Botões em duas colunas. */
 @Composable
-private fun Grid(items: List<Pair<String, () -> Unit>>, selected: Int = -1) {
+internal fun Grid(items: List<Pair<String, () -> Unit>>, selected: Int = -1) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items.chunked(2).forEachIndexed { row, pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -752,7 +773,7 @@ private fun Grid(items: List<Pair<String, () -> Unit>>, selected: Int = -1) {
 }
 
 @Composable
-private fun IconKey(
+internal fun IconKey(
     icon: Ico,
     selected: Boolean = false,
     enabled: Boolean = true,
@@ -771,7 +792,7 @@ private fun IconKey(
 }
 
 @Composable
-private fun RailKey(icon: Ico, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun RailKey(icon: Ico, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box(
         modifier.width(32.dp).padding(vertical = 1.dp).clip(RoundedCornerShape(6.dp))
@@ -784,7 +805,7 @@ private fun RailKey(icon: Ico, selected: Boolean, modifier: Modifier, onClick: (
 }
 
 @Composable
-private fun Shortcut(icon: Ico, label: String, onClick: () -> Unit) {
+internal fun Shortcut(icon: Ico, label: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.height(30.dp).clip(RoundedCornerShape(6.dp)).background(colors.surfaceContainer)
