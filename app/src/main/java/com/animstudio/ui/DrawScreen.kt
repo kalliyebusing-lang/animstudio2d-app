@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.animstudio.engine.DrawingState
@@ -265,7 +266,7 @@ internal fun DrawScreen(
 
         // Faixa inferior: cores (com o painel de cores aberto) ou camadas e atalhos
         Row(
-            Modifier.fillMaxWidth().height(40.dp).background(colors.surface).padding(horizontal = 6.dp),
+            Modifier.fillMaxWidth().height(52.dp).background(colors.surface).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -300,12 +301,12 @@ internal fun DrawScreen(
                     state.displayList().forEach { (l, _) ->
                         val active = l.id == state.activeId
                         Box(
-                            Modifier.size(width = 34.dp, height = 28.dp).clip(RoundedCornerShape(5.dp))
+                            Modifier.size(width = 58.dp, height = 44.dp).clip(RoundedCornerShape(7.dp))
                                 .background(if (l.visible) Color(0xFFFFFFFF) else Color(0xFF9AA0B5))
                                 .border(
-                                    if (active) 2.dp else 1.dp,
+                                    if (active) 3.dp else 1.dp,
                                     if (active) colors.primary else colors.outlineVariant,
-                                    RoundedCornerShape(5.dp)
+                                    RoundedCornerShape(7.dp)
                                 )
                                 .clickable {
                                     if (active) layersOpen = !layersOpen else state.setActive(l.id)
@@ -314,15 +315,15 @@ internal fun DrawScreen(
                         ) {
                             Text(
                                 "C" + (state.layers.indexOfFirst { it.id == l.id } + 1),
-                                fontSize = 11.sp,
+                                fontSize = 16.sp,
                                 color = Color(0xFF131B2E)
                             )
                         }
                     }
-                    IconKey(Ico.PLUS) {
+                    IconKey(Ico.PLUS, side = 44.dp) {
                         if (!state.addLayer(LayerType.VECTOR)) onNotice("Limite de camadas atingido.")
                     }
-                    IconKey(Ico.LAYERS, selected = layersOpen) { layersOpen = !layersOpen }
+                    IconKey(Ico.LAYERS, selected = layersOpen, side = 44.dp) { layersOpen = !layersOpen }
                 }
                 Shortcut(Ico.IMAGE, "Importar imagem") { onImport(false) }
                 Shortcut(Ico.REFERENCE, "Referência") { onImport(true) }
@@ -755,11 +756,12 @@ private fun IconKey(
     icon: Ico,
     selected: Boolean = false,
     enabled: Boolean = true,
+    side: Dp = 28.dp,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.size(28.dp).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(6.dp))
+        Modifier.size(side).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(6.dp))
             .background(if (selected) colors.primary else colors.surfaceContainer)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
