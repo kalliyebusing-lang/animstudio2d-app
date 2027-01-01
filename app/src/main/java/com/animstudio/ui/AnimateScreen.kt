@@ -1,5 +1,6 @@
 package com.animstudio.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,7 +84,8 @@ internal fun AnimateScreen(
     onNotice: (String) -> Unit
 ) {
     var tab by remember { mutableStateOf(AnimTab.KEYS) }
-    var dockOpen by remember { mutableStateOf(true) }
+    // O painel começa fechado para a timeline e o palco terem mais espaço.
+    var dockOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     // 0 = folha de chaves escondida, 1 = normal, 2 = grande
     var sheetSize by remember { mutableIntStateOf(1) }
@@ -123,12 +125,13 @@ internal fun AnimateScreen(
         Row(Modifier.fillMaxWidth().weight(1f)) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth().weight(1f)) {
-                    // Atalhos
-                    Column(
-                        Modifier.width(40.dp).fillMaxHeight().background(colors.surface).padding(vertical = 2.dp),
+                    // Atalhos (escondidos com a timeline grande, por falta de altura)
+                    if (sheetSize != 2) Column(
+                        Modifier.width(40.dp).fillMaxHeight().background(colors.surface).padding(vertical = 2.dp)
+                            .verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        val cell = Modifier.weight(1f)
+                        val cell = Modifier.height(30.dp)
                         RailKey(Ico.POSE, tool == Tool.BONE_POSE, cell) {
                             tab = AnimTab.VALUES
                             dockOpen = true
@@ -202,43 +205,12 @@ internal fun AnimateScreen(
                     }
                 }
 
-                // Barra de reprodução
-                Row(
-                    Modifier.fillMaxWidth().height(36.dp).background(colors.surface).padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    PlayKey(if (state.playing) Ico.PAUSE else Ico.PLAY, primary = true) {
-                        state.playing = !state.playing
-                    }
-                    Box(
-                        Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
-                            .background(colors.surfaceContainer)
-                            .clickable { seek(state.animation.loopStart) },
-                        contentAlignment = Alignment.Center
-                    ) { Box(Modifier.size(9.dp).background(colors.onSurface)) }
-                    Chip("‹") { seek(state.frame - 1) }
-                    Chip("›") { seek(state.frame + 1) }
-                    Slider(
-                        value = state.frame.toFloat().coerceIn(0f, state.maxFrame.coerceAtLeast(1).toFloat()),
-                        onValueChange = { seek(it.roundToInt()) },
-                        valueRange = 0f..state.maxFrame.coerceAtLeast(1).toFloat(),
-                        modifier = Modifier.weight(1f).height(28.dp)
-                    )
-                    Chip("Auto", selected = state.autoKey) { state.autoKey = !state.autoKey }
-                    Chip("Loop", selected = anim.loop) {
-                        state.editAnimation(false) { it.copy(loop = !it.loop) }
-                    }
-                    Chip(if (sheetSize == 2) "▾" else "▴") { sheetSize = (sheetSize + 1) % 3 }
-                }
+                TransportBar(state, sheetSize, { seek(it) }) { sheetSize = (sheetSize + 1) % 3 }
                 if (sheetSize > 0) {
-                    Column(
-                        Modifier.fillMaxWidth().height(if (sheetSize == 1) 74.dp else 136.dp)
-                            .background(colors.surfaceContainer)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        DopeSheet(state, rows, selection) { selection = it }
-                    }
+                    DopeSheet(
+                        state, rows, selection, { selection = it },
+                        Modifier.fillMaxWidth().height(if (sheetSize == 1) 136.dp else 184.dp)
+                    )
                 }
             }
 
@@ -310,14 +282,100 @@ private fun AnimTabs(current: AnimTab, onPick: (AnimTab) -> Unit) {
     }
 }
 
+// ---------- Barra de reprodução ----------
+
 @Composable
-private fun PlayKey(icon: Ico, primary: Boolean, onClick: () -> Unit) {
+private fun TransportBar(state: DrawingState, sheetSize: Int, seek: (Int) -> Unit, onSize: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val anim = state.animation
+    val fps = state.settings.fps
+    BoxWithConstraints(Modifier.fillMaxWidth().height(40.dp).background(colors.surface)) {
+    // Com o painel largo aberto há menos espaço: saem os botões de início e fim.
+    val narrow = maxWidth < 380.dp
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = if (narrow) 3.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (narrow) 3.dp else 5.dp)
+    ) {
+        // Grupo de reprodução
+        Row(
+            Modifier.clip(RoundedCornerShape(18.dp)).background(colors.surfaceContainerHigh)
+                .padding(horizontal = 3.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!narrow) TransportKey(Transport.START) { seek(state.animation.loopStart) }
+            TransportKey(Transport.PREVIOUS) { seek(state.frame - 1) }
+            Box(
+                Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).background(colors.primary)
+                    .clickable { state.playing = !state.playing },
+                contentAlignment = Alignment.Center
+            ) { Glyph(if (state.playing) Ico.PAUSE else Ico.PLAY, colors.onPrimary, 18.dp) }
+            TransportKey(Transport.NEXT) { seek(state.frame + 1) }
+            if (!narrow) TransportKey(Transport.END) { seek(state.maxFrame) }
+        }
+        // Contador
+        Column(
+            Modifier.width(if (narrow) 54.dp else 66.dp).clip(RoundedCornerShape(6.dp)).background(colors.background)
+                .padding(vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                state.frame.toString().padStart(3, '0') + " / " + state.maxFrame,
+                fontSize = 11.sp, color = colors.onSurface, maxLines = 1
+            )
+            Text(
+                "%.2f".format(state.frame.toFloat() / fps) + " s",
+                fontSize = 9.sp, color = colors.primary, maxLines = 1
+            )
+        }
+        // Com a timeline escondida, este deslizante serve para percorrer os quadros.
+        Box(Modifier.weight(1f)) {
+            if (sheetSize == 0) {
+                Slider(
+                    value = state.frame.toFloat(),
+                    onValueChange = { seek(it.toInt()) },
+                    valueRange = 0f..state.maxFrame.coerceAtLeast(1).toFloat()
+                )
+            }
+        }
+        Chip("Auto", selected = state.autoKey) { state.autoKey = !state.autoKey }
+        Chip("Loop", selected = anim.loop) { state.editAnimation(false) { it.copy(loop = !it.loop) } }
+        Chip(
+            when (sheetSize) {
+                0 -> "▴"
+                1 -> "▴▴"
+                else -> "▾"
+            }
+        ) { onSize() }
+    }
+    }
+}
+
+private enum class Transport { START, PREVIOUS, NEXT, END }
+
+@Composable
+private fun TransportKey(kind: Transport, onClick: () -> Unit) {
+    val ink = MaterialTheme.colorScheme.onSurface
     Box(
-        Modifier.size(width = 36.dp, height = 28.dp).clip(RoundedCornerShape(6.dp))
-            .background(if (primary) colors.primary else colors.surfaceContainer).clickable(onClick = onClick),
+        Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Glyph(icon, if (primary) colors.onPrimary else colors.onSurface, 18.dp) }
+    ) {
+        Canvas(Modifier.size(12.dp)) {
+            val w = size.width
+            val h = size.height
+            val forward = kind == Transport.NEXT || kind == Transport.END
+            val bar = kind == Transport.START || kind == Transport.END
+            val tip = if (forward) w * 0.85f else w * 0.15f
+            val base = if (forward) w * 0.15f else w * 0.85f
+            val arrow = Path()
+            arrow.moveTo(base, h * 0.1f)
+            arrow.lineTo(tip, h * 0.5f)
+            arrow.lineTo(base, h * 0.9f)
+            arrow.close()
+            drawPath(arrow, ink)
+            if (bar) drawLine(ink, Offset(tip, h * 0.1f), Offset(tip, h * 0.9f), strokeWidth = 2.dp.toPx())
+        }
+    }
 }
 
 // ---------- Chaves e curvas ----------
