@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class Ico {
@@ -20,8 +21,8 @@ internal enum class Ico {
 
 /** Ícones próprios, desenhados numa grelha de 24 unidades. */
 @Composable
-internal fun Glyph(icon: Ico, tint: Color) {
-    Canvas(Modifier.size(22.dp)) {
+internal fun Glyph(icon: Ico, tint: Color, side: Dp = 22.dp) {
+    Canvas(Modifier.size(side)) {
         val u = size.minDimension / 24f
         val w = 1.8f * u
 

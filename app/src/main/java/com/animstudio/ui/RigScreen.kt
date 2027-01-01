@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -195,7 +196,19 @@ internal fun RigScreen(
             }
 
             // Painel do lado direito
-            if (dockOpen) {
+            if (dockOpen && !posesOpen && tab == RigTab.CAMADAS) {
+                // O mesmo painel de camadas do modo Desenhar, com a ligação ao osso.
+                LayerDock(state, { dockOpen = false }, onRename, onEditText, onNotice, width = 210.dp) {
+                    LayerBinding(state)
+                    Section("Acrescentar") {
+                        Tiles(
+                            TileItem("Imagem", Ico.IMAGE) { onImport(false) },
+                            TileItem("Referência", Ico.REFERENCE) { onImport(true) },
+                            TileItem("Texto", Ico.TEXT) { onNewText() }
+                        )
+                    }
+                }
+            } else if (dockOpen) {
                 Column(Modifier.width(210.dp).fillMaxHeight().background(colors.surface)) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
@@ -236,16 +249,7 @@ internal fun RigScreen(
                             if (posesOpen) {
                                 PosePanel(state)
                             } else {
-                                RigPanel(state, tab, onPanelTool) {
-                                    LayersPanel(
-                                        state = state,
-                                        onImport = onImport,
-                                        onRename = onRename,
-                                        onEditText = onEditText,
-                                        onNewText = onNewText,
-                                        onNotice = onNotice
-                                    )
-                                }
+                                RigPanel(state, tab, onPanelTool)
                             }
                         }
                     }
@@ -255,15 +259,36 @@ internal fun RigScreen(
 
         // Separadores
         Row(
-            Modifier.fillMaxWidth().height(48.dp).background(colors.surface).padding(horizontal = 6.dp),
+            Modifier.fillMaxWidth().height(52.dp).background(colors.surface).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
+                Modifier.widthIn(max = 200.dp).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                LayerChips(
+                    state,
+                    dockOpen && !posesOpen && tab == RigTab.CAMADAS,
+                    {
+                        if (dockOpen && !posesOpen && tab == RigTab.CAMADAS) {
+                            dockOpen = false
+                        } else {
+                            tab = RigTab.CAMADAS
+                            posesOpen = false
+                            dockOpen = true
+                        }
+                    },
+                    onNotice
+                )
+            }
+            Box(Modifier.width(1.dp).height(30.dp).background(colors.outlineVariant))
+            Row(
                 Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                RigTab.entries.forEach { t ->
+                RigTab.entries.filter { it != RigTab.CAMADAS }.forEach { t ->
                     Chip(rigTabLabel(t), selected = !posesOpen && tab == t) {
                         tab = t
                         posesOpen = false

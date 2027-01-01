@@ -275,32 +275,7 @@ internal fun DrawScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    state.displayList().forEach { (l, _) ->
-                        val active = l.id == state.activeId
-                        Box(
-                            Modifier.size(width = 58.dp, height = 44.dp).clip(RoundedCornerShape(7.dp))
-                                .background(if (l.visible) Color(0xFFFFFFFF) else Color(0xFF9AA0B5))
-                                .border(
-                                    if (active) 3.dp else 1.dp,
-                                    if (active) colors.primary else colors.outlineVariant,
-                                    RoundedCornerShape(7.dp)
-                                )
-                                .clickable {
-                                    if (active) layersOpen = !layersOpen else state.setActive(l.id)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "C" + (state.layers.indexOfFirst { it.id == l.id } + 1),
-                                fontSize = 16.sp,
-                                color = Color(0xFF131B2E)
-                            )
-                        }
-                    }
-                    IconKey(Ico.PLUS, side = 44.dp) {
-                        if (!state.addLayer(LayerType.VECTOR)) onNotice("Limite de camadas atingido.")
-                    }
-                    IconKey(Ico.LAYERS, selected = layersOpen, side = 44.dp) { layersOpen = !layersOpen }
+                    LayerChips(state, layersOpen, { layersOpen = !layersOpen }, onNotice)
                 }
                 Shortcut(Ico.IMAGE, "Importar imagem") { onImport(false) }
                 Shortcut(Ico.REFERENCE, "Referência") { onImport(true) }
@@ -565,18 +540,20 @@ private fun OpacitySlider(ui: DrawUi) {
 }
 
 @Composable
-private fun LayerDock(
+internal fun LayerDock(
     state: DrawingState,
     onClose: () -> Unit,
     onRename: () -> Unit,
     onEditText: () -> Unit,
-    onNotice: (String) -> Unit
+    onNotice: (String) -> Unit,
+    width: Dp = 176.dp,
+    header: @Composable () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val a = state.active
     val limit = "Limite de camadas atingido."
     Column(
-        Modifier.width(176.dp).fillMaxHeight().background(colors.surface)
+        Modifier.width(width).fillMaxHeight().background(colors.surface)
             .verticalScroll(rememberScrollState()).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -584,6 +561,7 @@ private fun LayerDock(
             Text("Camadas ${state.layers.size}/20", fontSize = 13.sp, modifier = Modifier.weight(1f))
             Chip("›") { onClose() }
         }
+        header()
         state.displayList().forEach { (l, depth) ->
             val active = l.id == state.activeId
             Row(
@@ -649,6 +627,37 @@ private fun LayerDock(
 }
 
 // ---------- Peças ----------
+
+@Composable
+internal fun LayerChips(state: DrawingState, open: Boolean, onToggle: () -> Unit, onNotice: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    state.displayList().forEach { (l, _) ->
+        val active = l.id == state.activeId
+        Box(
+            Modifier.size(width = 58.dp, height = 44.dp).clip(RoundedCornerShape(7.dp))
+                .background(if (l.visible) Color(0xFFFFFFFF) else Color(0xFF9AA0B5))
+                .border(
+                    if (active) 3.dp else 1.dp,
+                    if (active) colors.primary else colors.outlineVariant,
+                    RoundedCornerShape(7.dp)
+                )
+                .clickable {
+                    if (active) onToggle() else state.setActive(l.id)
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "C" + (state.layers.indexOfFirst { it.id == l.id } + 1),
+                fontSize = 16.sp,
+                color = Color(0xFF131B2E)
+            )
+        }
+    }
+    IconKey(Ico.PLUS, side = 44.dp) {
+        if (!state.addLayer(LayerType.VECTOR)) onNotice("Limite de camadas atingido.")
+    }
+    IconKey(Ico.LAYERS, selected = open, side = 44.dp) { onToggle() }
+}
 
 @Composable
 internal fun StudioTopBar(
@@ -833,7 +842,7 @@ private fun Note(text: String) {
 }
 
 @Composable
-private fun Labeled(
+internal fun Labeled(
     label: String,
     display: String,
     value: Float,
