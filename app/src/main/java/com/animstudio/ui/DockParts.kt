@@ -215,9 +215,15 @@ internal fun AngleDial(angle: Float, onChange: (Float) -> Unit, onEnd: () -> Uni
     }
 }
 
-/** Quadrado para arrastar a posição X/Y entre -400 e 400. */
+/** Quadrado para arrastar a posição X/Y. */
 @Composable
-internal fun PositionPad(x: Float, y: Float, onChange: (Float, Float) -> Unit, onEnd: () -> Unit) {
+internal fun PositionPad(
+    x: Float,
+    y: Float,
+    range: Float = 400f,
+    onChange: (Float, Float) -> Unit,
+    onEnd: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val change by rememberUpdatedState(onChange)
     val end by rememberUpdatedState(onEnd)
@@ -226,8 +232,8 @@ internal fun PositionPad(x: Float, y: Float, onChange: (Float, Float) -> Unit, o
             onPoint = {
                 { p, w, h ->
                     change(
-                        ((p.x / w) * 800f - 400f).coerceIn(-400f, 400f),
-                        ((p.y / h) * 800f - 400f).coerceIn(-400f, 400f)
+                        ((p.x / w) * 2f * range - range).coerceIn(-range, range),
+                        ((p.y / h) * 2f * range - range).coerceIn(-range, range)
                     )
                 }
             },
@@ -241,7 +247,10 @@ internal fun PositionPad(x: Float, y: Float, onChange: (Float, Float) -> Unit, o
             drawLine(ink, Offset(size.width * i / 8f, 0f), Offset(size.width * i / 8f, size.height))
             drawLine(ink, Offset(0f, size.height * i / 8f), Offset(size.width, size.height * i / 8f))
         }
-        val knob = Offset((x + 400f) / 800f * size.width, (y + 400f) / 800f * size.height)
+        val knob = Offset(
+            ((x + range) / (2f * range)).coerceIn(0f, 1f) * size.width,
+            ((y + range) / (2f * range)).coerceIn(0f, 1f) * size.height
+        )
         drawLine(colors.primary, Offset(size.width / 2f, size.height / 2f), knob, strokeWidth = 2.dp.toPx())
         drawCircle(colors.onPrimary, radius = 9.dp.toPx(), center = knob)
         drawCircle(colors.primary, radius = 6.dp.toPx(), center = knob)

@@ -2,16 +2,13 @@ package com.animstudio.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.animstudio.engine.DrawingState
 import com.animstudio.engine.Tool
-import com.animstudio.rig.AppMode
 import com.animstudio.rig.NO_BONE
 import com.animstudio.rig.PendingAction
 import com.animstudio.rig.addChildBone
@@ -91,30 +87,6 @@ internal val rigToolList = listOf(
     Tool.PT_EDIT to "Pontos",
     Tool.BONE_CHAIN to "Cadeia mole"
 )
-
-@Composable
-internal fun ModeBar(mode: AppMode, onMode: (AppMode) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        ModeButton("DESENHAR", mode == AppMode.DRAW, Modifier.weight(1f)) { onMode(AppMode.DRAW) }
-        ModeButton("RIG", mode == AppMode.RIG, Modifier.weight(1f)) { onMode(AppMode.RIG) }
-        ModeButton("ANIMAR", mode == AppMode.ANIMATE, Modifier.weight(1f)) { onMode(AppMode.ANIMATE) }
-    }
-}
-
-@Composable
-private fun ModeButton(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val pad = PaddingValues(vertical = 10.dp)
-    if (selected) {
-        Button(onClick = onClick, modifier = modifier, contentPadding = pad) { Text(text) }
-    } else {
-        OutlinedButton(onClick = onClick, modifier = modifier, contentPadding = pad) { Text(text) }
-    }
-}
 
 internal fun rigTabLabel(t: RigTab): String = when (t) {
     RigTab.OSSO -> "Osso"
@@ -276,7 +248,7 @@ private fun BonePoseTab(state: DrawingState) {
     Section("Posição  X " + sel.poseX.toInt() + "   Y " + sel.poseY.toInt()) {
         PositionPad(
             sel.poseX, sel.poseY,
-            { x, y -> state.updateBone(id, true) { it.copy(poseX = x, poseY = y) } }
+            onChange = { x, y -> state.updateBone(id, true) { it.copy(poseX = x, poseY = y) } }
         ) { state.endCoalesce() }
         Tiles(
             TileItem("Centrar posição", Ico.FIT) {

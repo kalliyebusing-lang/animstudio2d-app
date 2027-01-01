@@ -7,8 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.animstudio.engine.DrawingState
 import com.animstudio.rig.AppMode
@@ -97,10 +94,7 @@ fun AnimStudioApp() {
     var brush by ui::brush
     var colorTarget by ui::colorTarget
     val recentColors = remember { mutableStateListOf<Color>() }
-    var layersOpen by remember { mutableStateOf(false) }
-    var posesOpen by remember { mutableStateOf(false) }
     var exportOpen by remember { mutableStateOf(false) }
-    var projectOpen by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var dialogMode by remember { mutableIntStateOf(0) }
     var dialogText by remember { mutableStateOf("") }
@@ -442,83 +436,41 @@ fun AnimStudioApp() {
                     onNotice = { notice = it }
                 )
             } else {
-                Column(Modifier.fillMaxSize()) {
-                    Text(
-                        "AnimStudio 2D v12-export · " + state.projectName + (if (state.dirty) " *" else ""),
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                    )
-                    ModeBar(state.mode) { m -> switchMode(m) }
-                    ScrollRow {
-                        ToolButton("Desfazer", enabled = state.canUndo && state.recording == null) { state.undo() }
-                        ToolButton("Refazer", enabled = state.canRedo && state.recording == null) { state.redo() }
-                        ToolButton("Repor vista") { view.reset() }
-                        ToolButton(if (projectOpen) "Ocultar projeto" else "Projeto") { projectOpen = !projectOpen }
-                        ToolButton(if (layersOpen) "Ocultar camadas" else "Camadas") { layersOpen = !layersOpen }
-                        ToolButton(if (posesOpen) "Ocultar poses" else "Poses") { posesOpen = !posesOpen }
-                        ToolButton("Exportar imagem/vídeo") {
-                            state.playing = false
-                            exportOpen = true
-                        }
-                        ToolButton(if (dark) "Tema claro" else "Tema escuro") { dark = !dark }
-                    }
-
-                    if (projectOpen) {
-                        ScrollRow {
-                            projectActions.forEach { (label, action) -> ToolButton(label) { action() } }
-                        }
-                    }
-
-                    if (hint.isNotEmpty()) {
-                        Text(hint, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
-                    }
-
-                    DrawingCanvas(
-                        state = state,
-                        view = view,
-                        tool = tool,
-                        style = style,
-                        brushWidth = width,
-                        sides = sides,
-                        onPick = { c -> setTargetColor(c, true) },
-                        onNotice = { notice = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-
-                    if (layersOpen) {
-                        LayersPanel(
-                            state = state,
-                            onImport = { asRef ->
-                                importAsReference = asRef
-                                picker.launch("image/*")
-                            },
-                            onRename = {
-                                dialogText = state.active?.name ?: ""
-                                dialogMode = 1
-                            },
-                            onEditText = {
-                                dialogText = state.active?.text ?: ""
-                                dialogMode = 2
-                            },
-                            onNewText = {
-                                dialogText = ""
-                                dialogMode = 3
-                            },
-                            onNotice = { notice = it }
-                        )
-                    }
-
-                    if (posesOpen) {
-                        PosePanel(state)
-                    }
-
-                    if (!posesOpen) {
-                        TimelinePanel(state)
-                    }
-
-                }
+                AnimateScreen(
+                    state = state,
+                    view = view,
+                    tool = tool,
+                    style = style,
+                    brushWidth = width,
+                    sides = sides,
+                    notice = notice,
+                    projectActions = projectActions,
+                    dark = dark,
+                    onTheme = { dark = !dark },
+                    onMode = { switchMode(it) },
+                    onColor = { c -> setTargetColor(c, true) },
+                    onExportImage = {
+                        state.playing = false
+                        exportOpen = true
+                    },
+                    onImport = { asRef ->
+                        importAsReference = asRef
+                        picker.launch("image/*")
+                    },
+                    onRename = {
+                        dialogText = state.active?.name ?: ""
+                        dialogMode = 1
+                    },
+                    onEditText = {
+                        dialogText = state.active?.text ?: ""
+                        dialogMode = 2
+                    },
+                    onNewText = {
+                        dialogText = ""
+                        dialogMode = 3
+                    },
+                    onNotice = { notice = it }
+                )
             }
 
             if (exportOpen) {
